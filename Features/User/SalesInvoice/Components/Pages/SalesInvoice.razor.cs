@@ -660,6 +660,12 @@ public partial class SalesInvoice
             {
                 return;
             }
+            catch (JSException ex)
+            {
+                // The focus trap is a convenience. If the browser has an old salesinvoice.js (cached from before a
+                // deploy) or the function fails, keep the page working instead of ending the circuit.
+                Console.WriteLine($"SalesInvoice focus trap failed: {ex.Message}");
+            }
         }
     }
 
@@ -826,8 +832,13 @@ public partial class SalesInvoice
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"SalesInvoice._OnParametersSetAsyncInternal EXCEPTION: {ex.GetType().Name} - {ex.Message}");
-            throw;
+            // Rethrowing here ends the whole circuit ("unhandled exception ... circuit will be terminated") and
+            // the encoder only sees a dead page. Show the reason instead and keep the page alive.
+            var baseMsg = ex.GetBaseException()?.Message ?? ex.Message;
+            Console.WriteLine($"SalesInvoice._OnParametersSetAsyncInternal EXCEPTION: {ex}");
+            errorMessage = $"The invoice page could not load: {baseMsg}";
+            showErrorModal = true;
+            isLoading = false;
         }
     }
 

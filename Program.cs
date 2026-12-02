@@ -54,8 +54,13 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 builder.Services.AddAuthorization();
 builder.Services.AddCascadingAuthenticationState();
 
+// The ENTRIEL database runs at compatibility level 120 (SQL Server 2014). Without this, EF Core turns list filters
+// (ids.Contains(x.Id)) into OPENJSON ... WITH ([Value] int '$'), which level 120 rejects ("Incorrect syntax near '$'").
+// Raise the number only after the database's compatibility level is raised.
 builder.Services.AddDbContextFactory<EntrielContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseSqlServer(
+        builder.Configuration.GetConnectionString("DefaultConnection"),
+        sql => sql.UseCompatibilityLevel(120)));
 
 builder.Services.AddScoped<IHomeService, HomeService>();
 builder.Services.AddScoped<IMapItemService, MapItemService>();
