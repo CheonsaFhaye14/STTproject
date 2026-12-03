@@ -13,7 +13,7 @@ namespace STTproject.Features.User.SalesInvoice.Services
         {
             _jsRuntime = jsRuntime;
         }
-        //TODO: To be fixed
+
         public async Task GenerateAndDownloadExcelAsync(
             List<(string Code, string Name)>? customers = null,
             List<(string Code, string Name)>? skus = null,
@@ -334,6 +334,11 @@ namespace STTproject.Features.User.SalesInvoice.Services
             }
         }
 
+        // ── Import reports (errors, warnings) ───────────────────────────────────
+        // Both reports repeat every original column of the affected row, then add their own columns at the end.
+        // A multi-sheet file gets one output sheet per source worksheet, so each keeps its own columns.
+
+        /// <summary>One line per source row; that row's errors are joined.</summary>
         public byte[] GenerateErrorReportExcel(
             ImportSalesInvoiceResult result,
             IEnumerable<ErrorReportEntry>? entries = null)
@@ -343,46 +348,194 @@ namespace STTproject.Features.User.SalesInvoice.Services
                     .Select(i => new ErrorReportEntry(i.RowNumber, string.Empty, i.Message, i.SheetIndex)))
                 .ToList();
 
+            var lines = list
+                .GroupBy(e => (e.SheetIndex, e.RowNumber))
+                .Select(g => (Sheet: g.Key.SheetIndex, Row: g.Key.RowNumber, Extra: new XLCellValue[]
+                {
+                    string.Join("; ", g.Select(e => e.ErrorType).Where(t => t.Length > 0).Distinct()),
+                    string.Join("; ", g.Select(e => e.Message).Distinct()),
+                    g.Key.RowNumber
+                }))
+                .ToList();
+
+            return BuildRowReport(result, lines,
+                new[] { "Error Type", "Error", "Source Row" },
+                "Errors", "#A32D2D", accentCol: 1);
+        }
+
+        /// <summary>
+        /// The warning report is also a fix file: one line per source row of every affected invoice (so it re-imports as whole
+        /// invoices, nothing duplicated), the original columns untouched, then the "Fix - ..." columns. The yellow pick cells are
+        /// dropdowns fed from a hidden sheet; re-importing the file applies the picks as confirmed decisions.
+        /// </summary>
+        public byte[] GenerateWarningReportExcel(
+            ImportSalesInvoiceResult result,
+            IEnumerable<WarningReportEntry> entries)
+        {
+            var list = entries.ToList();
+            var entryByExtra = new Dictionary<XLCellValue[], WarningReportEntry>(ReferenceEqualityComparer.Instance);
+            var lines = new List<(int Sheet, int Row, XLCellValue[] Extra)>(list.Count);
+            foreach (var e in list)
+            {
+                var extra = new XLCellValue[]
+                {
+                    e.Message,
+                    e.CustomerPick ?? string.Empty,
+                    e.ItemPick ?? string.Empty,
+                    e.Status,
+                    e.RowNumber
+                };
+                entryByExtra[extra] = e;
+                lines.Add((e.SheetIndex, e.RowNumber, extra));
+            }
+
+            const int pickCustomerOffset = 1, pickItemOffset = 2;
+            IXLWorksheet? picks = null;
+            var picksNextRow = 1;
+            var listRanges = new Dictionary<string, IXLRange>(StringComparer.Ordinal);
+            var pickFill = XLColor.FromHtml("#FFF4C2");
+            var naFill = XLColor.FromHtml("#EFEFEF");
+
+            IXLRange ListRange(XLWorkbook wb, string key, IReadOnlyList<string> options)
+            {
+                if (listRanges.TryGetValue(key, out var existing)) return existing;
+                picks ??= CreatePicksSheet(wb);
+                var first = picksNextRow;
+                foreach (var option in options)
+                    picks.Cell(picksNextRow++, 1).SetValue(option);   // a value, never a formula
+                return listRanges[key] = picks.Range(first, 1, picksNextRow - 1, 1);
+            }
+
+            void DecoratePick(IXLWorksheet sheet, IXLCell cell, string? key, IReadOnlyList<string>? options)
+            {
+                if (key is null || options is not { Count: > 0 })
+                {
+                    cell.Style.Fill.BackgroundColor = naFill;
+                    return;
+                }
+                cell.Style.Fill.BackgroundColor = pickFill;
+                cell.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+                cell.Style.Border.OutsideBorderColor = XLColor.FromHtml("#C9A227");
+                var dv = cell.CreateDataValidation();
+                dv.List(ListRange(sheet.Workbook, key, options), true);
+                dv.IgnoreBlanks = true;
+                dv.ShowErrorMessage = true;
+                dv.ErrorStyle = XLErrorStyle.Stop;
+                dv.ErrorTitle = "Pick from the list";
+                dv.ErrorMessage = "Choose one of the options in the dropdown, or leave the cell empty to decide later.";
+            }
+
+            return BuildRowReport(result, lines,
+                new[]
+                {
+                    WarningFixFile.WarningHeader, WarningFixFile.PickCustomerHeader, WarningFixFile.PickItemHeader,
+                    WarningFixFile.StatusHeader, WarningFixFile.SourceRowHeader
+                },
+                "Warnings", "#6B5410", accentCol: 0,
+                // Re-imported as the original file: a template may pick its sheet by name, so keep the source sheet's name.
+                useSourceSheetName: true,
+                decorateRow: (sheet, excelRow, firstExtraCol, line) =>
+                {
+                    if (!entryByExtra.TryGetValue(line.Extra, out var e)) return;
+                    DecoratePick(sheet, sheet.Cell(excelRow, firstExtraCol + pickCustomerOffset), e.CustomerListKey, e.CustomerOptions);
+                    DecoratePick(sheet, sheet.Cell(excelRow, firstExtraCol + pickItemOffset), e.ItemListKey, e.ItemOptions);
+                    if (!e.HasDecision)
+                        sheet.Range(excelRow, firstExtraCol, excelRow, firstExtraCol + 4).Style.Font.FontColor = XLColor.FromHtml("#9A9A9A");
+                },
+                decorateSheet: (sheet, firstExtraCol) =>
+                {
+                    var header = sheet.Cell(1, firstExtraCol + pickCustomerOffset);
+                    header.Style.Fill.BackgroundColor = XLColor.FromHtml("#C9A227");
+                    sheet.Cell(1, firstExtraCol + pickItemOffset).Style.Fill.BackgroundColor = XLColor.FromHtml("#C9A227");
+                    header.GetComment().AddText(
+                        "How to fix these warnings:\n" +
+                        "1. In the yellow cells, open the dropdown and choose the right customer or item.\n" +
+                        "2. Leave a cell empty to decide later in the app.\n" +
+                        "3. Save this file and import it again on the Sales Invoice page.\n" +
+                        "Don't change the other columns or delete rows.");
+                    sheet.Column(firstExtraCol + pickCustomerOffset).Width = 60;
+                    sheet.Column(firstExtraCol + pickItemOffset).Width = 60;
+                });
+        }
+
+        private static IXLWorksheet CreatePicksSheet(XLWorkbook workbook)
+        {
+            var sheet = workbook.Worksheets.Add(WarningFixFile.PicksSheetName);
+            sheet.Visibility = XLWorksheetVisibility.Hidden;
+            return sheet;
+        }
+
+        private static byte[] BuildRowReport(
+            ImportSalesInvoiceResult result,
+            List<(int Sheet, int Row, XLCellValue[] Extra)> lines,
+            string[] extraHeaders,
+            string singleSheetName,
+            string accentHex,
+            int accentCol,
+            bool useSourceSheetName = false,
+            Action<IXLWorksheet, int, int, (int Sheet, int Row, XLCellValue[] Extra)>? decorateRow = null,
+            Action<IXLWorksheet, int>? decorateSheet = null)
+        {
             using var workbook = new XLWorkbook();
 
-            // One output sheet per source worksheet, so each keeps its own columns. A single-sheet file gets
-            // the same lone "Errors" sheet as before.
-            var bySheet = list.GroupBy(e => e.SheetIndex).OrderBy(g => g.Key).ToList();
+            var bySheet = lines.GroupBy(l => l.Sheet).OrderBy(g => g.Key).ToList();
             if (bySheet.Count <= 1)
             {
-                WriteErrorSheet(workbook.Worksheets.Add("Errors"), result, bySheet.FirstOrDefault()?.Key ?? 0, list);
+                var only = bySheet.FirstOrDefault()?.Key ?? result.Sheets.Keys.DefaultIfEmpty(0).Min();
+                var name = useSourceSheetName && result.Sheets.TryGetValue(only, out var onlySheet) && !string.IsNullOrWhiteSpace(onlySheet.Name)
+                    ? UniqueSheetName(onlySheet.Name, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { WarningFixFile.PicksSheetName })
+                    : singleSheetName;
+                WriteRowSheet(workbook.Worksheets.Add(name), result, bySheet.FirstOrDefault()?.Key ?? 0,
+                    lines, extraHeaders, accentHex, accentCol, decorateRow, decorateSheet);
             }
             else
             {
-                var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { WarningFixFile.PicksSheetName };
                 foreach (var group in bySheet)
                 {
                     var name = result.Sheets.TryGetValue(group.Key, out var sourceSheet) ? sourceSheet.Name : $"Sheet {group.Key}";
-                    WriteErrorSheet(workbook.Worksheets.Add(UniqueSheetName(name, usedNames)), result, group.Key, group.ToList());
+                    WriteRowSheet(workbook.Worksheets.Add(UniqueSheetName(name, usedNames)), result, group.Key,
+                        group, extraHeaders, accentHex, accentCol, decorateRow, decorateSheet);
                 }
             }
+
+            // The hidden dropdown sheet (if any) goes last, after every data sheet.
+            if (workbook.Worksheets.TryGetWorksheet(WarningFixFile.PicksSheetName, out var picks))
+                picks.Position = workbook.Worksheets.Count;
+            workbook.Worksheets.First(ws => ws.Visibility == XLWorksheetVisibility.Visible).SetTabActive();
 
             using var ms = new MemoryStream();
             workbook.SaveAs(ms);
             return ms.ToArray();
         }
 
-        private static void WriteErrorSheet(
-            IXLWorksheet sheet, ImportSalesInvoiceResult result, int sheetIndex, List<ErrorReportEntry> list)
+        private static void WriteRowSheet(
+            IXLWorksheet sheet,
+            ImportSalesInvoiceResult result,
+            int sheetIndex,
+            IEnumerable<(int Sheet, int Row, XLCellValue[] Extra)> lines,
+            string[] extraHeaders,
+            string accentHex,
+            int accentCol,
+            Action<IXLWorksheet, int, int, (int Sheet, int Row, XLCellValue[] Extra)>? decorateRow,
+            Action<IXLWorksheet, int>? decorateSheet)
         {
             result.Sheets.TryGetValue(sheetIndex, out var source);
             var hasRaw = source is { RawHeaders.Count: > 0 };
             var headers = hasRaw ? source!.RawHeaders : result.OriginalHeaders;
 
-            for (int i = 0; i < headers.Count; i++)
-                sheet.Cell(1, i + 1).Value = string.IsNullOrWhiteSpace(headers[i]) ? $"Column {i + 1}" : headers[i];
+            // A file that is itself a re-imported report already has "Fix - ..." columns. Drop them, so the new ones
+            // aren't added twice. They always sit after the original columns, so the original order is kept.
+            var keep = Enumerable.Range(0, headers.Count).Where(i => !WarningFixFile.IsFixHeader(headers[i])).ToList();
+            var firstExtraCol = keep.Count + 1;
 
-            var typeCol = headers.Count + 1;
-            var errorCol = headers.Count + 2;
-            var rowCol = headers.Count + 3;
-            sheet.Cell(1, typeCol).Value = "Error Type";
-            sheet.Cell(1, errorCol).Value = "Error";
-            sheet.Cell(1, rowCol).Value = "Source Row";
+            for (int k = 0; k < keep.Count; k++)
+            {
+                var h = headers[keep[k]];
+                sheet.Cell(1, k + 1).Value = string.IsNullOrWhiteSpace(h) ? $"Column {keep[k] + 1}" : h;
+            }
+            for (int i = 0; i < extraHeaders.Length; i++)
+                sheet.Cell(1, firstExtraCol + i).Value = extraHeaders[i];
 
             var header = sheet.Row(1);
             header.Style.Font.Bold = true;
@@ -391,32 +544,48 @@ namespace STTproject.Features.User.SalesInvoice.Services
             sheet.SheetView.FreezeRows(1);
 
             int excelRow = 2;
-            foreach (var group in list.GroupBy(e => e.RowNumber).OrderBy(g => g.Key))
+            // OrderBy is stable, so several lines on one row keep their order.
+            foreach (var line in lines.OrderBy(l => l.Row))
             {
-                var key = new SourceRowKey(sheetIndex, group.Key);
-                if (hasRaw && source!.RawRows.TryGetValue(group.Key, out var cells))
+                if (hasRaw && source!.OriginalCells.TryGetValue(line.Row, out var originals))
                 {
-                    for (int i = 0; i < headers.Count && i < cells.Length; i++)
-                        sheet.Cell(excelRow, i + 1).Value = cells[i];
+                    // The cell exactly as uploaded: same type (a date stays a date) and same number format.
+                    for (int k = 0; k < keep.Count; k++)
+                    {
+                        if (keep[k] >= originals.Length) continue;
+                        var o = originals[keep[k]];
+                        var target = sheet.Cell(excelRow, k + 1);
+                        target.Value = o.Value;
+                        if (!string.IsNullOrEmpty(o.NumberFormat)) target.Style.NumberFormat.Format = o.NumberFormat;
+                        else target.Style.NumberFormat.NumberFormatId = o.NumberFormatId;
+                    }
                 }
-                else if (result.RawValuesByRow.TryGetValue(key, out var raw))
+                else if (hasRaw && source!.RawRows.TryGetValue(line.Row, out var cells))
                 {
-                    for (int i = 0; i < headers.Count; i++)
-                        sheet.Cell(excelRow, i + 1).Value = raw.TryGetValue(headers[i], out var v) ? v ?? string.Empty : string.Empty;
+                    for (int k = 0; k < keep.Count; k++)
+                        if (keep[k] < cells.Length)
+                            sheet.Cell(excelRow, k + 1).Value = cells[keep[k]];
+                }
+                else if (result.RawValuesByRow.TryGetValue(new SourceRowKey(sheetIndex, line.Row), out var raw))
+                {
+                    for (int k = 0; k < keep.Count; k++)
+                        sheet.Cell(excelRow, k + 1).Value = raw.TryGetValue(headers[keep[k]], out var v) ? v ?? string.Empty : string.Empty;
                 }
 
-                sheet.Cell(excelRow, typeCol).Value = string.Join("; ", group.Select(e => e.ErrorType).Where(t => t.Length > 0).Distinct());
+                for (int i = 0; i < line.Extra.Length; i++)
+                    sheet.Cell(excelRow, firstExtraCol + i).Value = line.Extra[i];
 
-                var errorCell = sheet.Cell(excelRow, errorCol);
-                errorCell.Value = string.Join("; ", group.Select(e => e.Message).Distinct());
-                errorCell.Style.Font.FontColor = XLColor.FromHtml("#A32D2D");
-                errorCell.Style.Font.Bold = true;
+                var accentCell = sheet.Cell(excelRow, firstExtraCol + accentCol);
+                accentCell.Style.Font.FontColor = XLColor.FromHtml(accentHex);
+                accentCell.Style.Font.Bold = true;
 
-                sheet.Cell(excelRow, rowCol).Value = group.Key;
+                decorateRow?.Invoke(sheet, excelRow, firstExtraCol, line);
                 excelRow++;
             }
 
+            sheet.RangeUsed()?.SetAutoFilter();
             sheet.Columns().AdjustToContents(1, 60);
+            decorateSheet?.Invoke(sheet, firstExtraCol);
         }
 
         // Excel sheet names: at most 31 characters, none of [ ] : * ? / \, and unique ignoring case.

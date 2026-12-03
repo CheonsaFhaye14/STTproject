@@ -177,7 +177,16 @@ public sealed class ImportSheetResult
 
     /// <summary>Raw cell text per row, keyed by row number on this sheet.</summary>
     public Dictionary<int, string[]> RawRows { get; } = new();
+
+    /// <summary>
+    /// The original cells per row: typed value (date, number, text...) and number format, so a downloaded report can write
+    /// them back exactly as they were. <see cref="RawRows"/> is text only (a date there reads "06/08/2026 12:00:00 am").
+    /// </summary>
+    public Dictionary<int, OriginalCell[]> OriginalCells { get; } = new();
 }
+
+/// <summary>One cell as it was in the uploaded file. A formula cell keeps its last calculated value.</summary>
+public readonly record struct OriginalCell(ClosedXML.Excel.XLCellValue Value, string? NumberFormat, int NumberFormatId);
 
 /// <summary>A sheet that matched the template but wasn't imported.</summary>
 public sealed record SkippedSheet(int SheetIndex, string SheetName, string TemplateLabel, string Reason);
@@ -199,6 +208,31 @@ public sealed record ErrorReportEntry(int RowNumber, string ErrorType, string Me
 {
     public SourceRowKey Source => new(SheetIndex, RowNumber);
 }
+
+/// <summary>
+/// One source row of the warning report (the fix file). Every row of an affected invoice gets exactly one entry, so the
+/// file re-imports as complete invoices with nothing duplicated. A row may carry a customer pick (shared by all rows of the
+/// invoice) and/or an item pick (its own line); rows with neither are there only to keep the invoice whole.
+/// Option and pick texts are <see cref="Services.WarningFixFile"/> labels. A list key names one dropdown list, so rows that
+/// offer the same list share it.
+/// </summary>
+public sealed record WarningReportEntry(
+    int RowNumber,
+    int SheetIndex,
+    string WarningTypes,
+    string Message,
+    string Status,
+    string? CustomerListKey = null,
+    IReadOnlyList<string>? CustomerOptions = null,
+    string? CustomerPick = null,
+    string? ItemListKey = null,
+    IReadOnlyList<string>? ItemOptions = null,
+    string? ItemPick = null)
+{
+    public SourceRowKey Source => new(SheetIndex, RowNumber);
+    public bool HasDecision => CustomerOptions is { Count: > 0 } || ItemOptions is { Count: > 0 };
+}
+
 public sealed record ImportedInvoiceRow(int RowNumber, string InvoiceCode, DateOnly InvoiceDate, string CustomerCode, string CustomerName, string OrderType,
     string SalesManName, string SkuCode, string ItemName, string UOM, int Quantity, string? Province, string? CityMunicipality, string? CustomerType, string? AddressLine,
     int ResolvedCustomerId, string ResolvedCustomerCode, string ResolvedCustomerName, int ResolvedSubdItemId, string ResolvedSubdItemCode, int ResolvedItemsUomId,
@@ -254,6 +288,8 @@ public sealed class PendingItemChoice
     public int SelectedSubdItemId { get; private set; }
     public int SelectedItemsUomId { get; private set; }
     public bool IsConfirmed { get; private set; }
+    /// <summary>Why a pick from a re-imported warning report was not applied. Informational only; never blocks confirming.</summary>
+    public string? FileNote { get; set; }
 
     public ItemCandidateOption? Selected =>
         Candidates.FirstOrDefault(c => c.ItemsUomId == SelectedItemsUomId);
@@ -291,6 +327,8 @@ public sealed class PendingCustomerChoice
     public bool IsConfirmed { get; private set; }
     public bool IsUserSelected { get; private set; }
     public string? ValidationMessage { get; set; }
+    /// <summary>Why a pick from a re-imported warning report was not applied. Informational only; never blocks confirming.</summary>
+    public string? FileNote { get; set; }
     public bool CanConfirm => string.IsNullOrEmpty(ValidationMessage);
     public CustomerSource Source { get; init; } = new(null, null);
     public CustomerCandidateOption? Selected =>

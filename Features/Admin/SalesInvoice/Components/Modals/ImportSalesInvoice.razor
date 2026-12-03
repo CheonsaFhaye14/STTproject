@@ -42,7 +42,8 @@
 }
 
 <ImportSalesInvoiceResults Show="showResults" ImportResult="importResult" OnCommit="HandleCommitAsync"
-                           OnClose="CloseResults" OnDownloadErrorReport="HandleDownloadErrorReport" IsAdmin="true" />
+                           OnClose="CloseResults" OnDownloadErrorReport="HandleDownloadErrorReport"
+                           OnDownloadWarningReport="HandleDownloadWarningReport" IsAdmin="true" />
 
 @code {
     [Parameter] public bool Show { get; set; }
@@ -62,6 +63,7 @@
     private ImportSalesInvoiceResult? importResult;
 
     private const long MaxFileSizeBytes = 20 * 1024 * 1024;
+    private const string XlsxContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
     protected override async Task OnParametersSetAsync()
     {
@@ -176,11 +178,17 @@
         var bytes = DownloadTemplateService.GenerateErrorReportExcel(importResult, entries);
         var fileName = $"SalesInvoice-Import-Errors-{DateTime.Now:yyyyMMdd-HHmmss}.xlsx";
 
-        await JS.InvokeVoidAsync(
-            "downloadFileFromBytes",
-            fileName,
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            Convert.ToBase64String(bytes));
+        await JS.InvokeVoidAsync("downloadFileFromBytes", fileName, XlsxContentType, Convert.ToBase64String(bytes));
+    }
+
+    private async Task HandleDownloadWarningReport(List<WarningReportEntry> entries)
+    {
+        if (importResult == null || entries.Count == 0) return;
+
+        var bytes = DownloadTemplateService.GenerateWarningReportExcel(importResult, entries);
+        var fileName = $"SalesInvoice-Import-Warnings-{DateTime.Now:yyyyMMdd-HHmmss}.xlsx";
+
+        await JS.InvokeVoidAsync("downloadFileFromBytes", fileName, XlsxContentType, Convert.ToBase64String(bytes));
     }
 
     private async Task CloseResults()

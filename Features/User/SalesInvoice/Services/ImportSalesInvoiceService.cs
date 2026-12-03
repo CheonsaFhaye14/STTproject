@@ -1172,9 +1172,16 @@ public sealed class ImportSalesInvoiceService
 			result.RawValuesByRow[new SourceRowKey(sheetIndex, rowNumber)] = rawValues;
 
 			var sheetCells = new string[sheetLastColumn];
+			var originalCells = new OriginalCell[sheetLastColumn];
 			for (int c = 1; c <= sheetLastColumn; c++)
-				sheetCells[c - 1] = GetString(row, c);
+			{
+				var cell = row.Cell(c);
+				sheetCells[c - 1] = GetString(cell);
+				var format = cell.Style.NumberFormat;
+				originalCells[c - 1] = new OriginalCell(cell.HasFormula ? cell.CachedValue : cell.Value, format.Format, format.NumberFormatId);
+			}
 			sheetResult.RawRows[rowNumber] = sheetCells;
+			sheetResult.OriginalCells[rowNumber] = originalCells;
 
 			DateOnly invoiceDate = default;
 			var emittedRows = new List<ImportedInvoiceRow>();

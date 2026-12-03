@@ -87,6 +87,32 @@
                             </div>
                         </div>
                     }
+                    @if (filePicksSummary is { } fp && (fp.Applied > 0 || fp.NotApplied > 0))
+                    {
+                        var parts = new List<string>();
+                        if (fp.Customers > 0) parts.Add($"{fp.Customers} customer");
+                        if (fp.Skus > 0) parts.Add($"{fp.Skus} SKU");
+                        if (fp.Uoms > 0) parts.Add($"{fp.Uoms} UOM");
+                        var appliedText = $"{fp.Applied} decision(s) applied from your file{(parts.Count > 0 ? $" ({string.Join(", ", parts)})" : "")}.";
+                        if (fp.NotApplied == 0)
+                        {
+                            <div class="success-banner">
+                                <div class="success-banner-icon"><i class="ti ti-circle-check" aria-hidden="true"></i></div>
+                                <div><div class="success-banner-title">@appliedText</div></div>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="global-alert">
+                                <i class="ti ti-alert-triangle global-alert-icon" aria-hidden="true"></i>
+                                <div>
+                                    <div class="global-alert-title">
+                                        @appliedText @fp.NotApplied pick(s) couldn't be applied; the reason is shown on those invoices in the Warnings tab.
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    }
                     @if (hasCommitted)
                     {
                         if (commitFailedCount == 0)
@@ -129,7 +155,7 @@
                                                 aria-hidden="true"></i></div>
                                                 <div class="sc-val">@totalRows</div>
                                                 <div class="sc-sub">@(UnreadSheets.Count == 0 ? $"{SheetRows.Count} sheets read" :
-                                                                                                                                                                                                                                                                                                                                                                                                            $"{SheetRows.Count} of {AllSheets.Count} sheets read")</div>
+                                                                                                                                                                                            $"{SheetRows.Count} of {AllSheets.Count} sheets read")</div>
                                                 </button>
                                                 @if (showSheetBreakdown)
                                                 {
@@ -152,7 +178,7 @@
                                                 }
                                             </div>
                                         }
-                            else
+                                else
                                         {
                                             <div class="sc">
                                                 <div class="sc-label">Total rows</div>
@@ -187,7 +213,6 @@
                                             </span>
                                         </div>
                                     }
-
 
                                     @if (invoiceCards.Any())
                                     {
@@ -245,7 +270,7 @@
                                                 {
                                                     <select class="toolbar-select" aria-label="Filter by warning" @onchange="OnWarningKindFilterChanged"
                                                             value="@(selectedWarningKindFilter ?? string.Empty)">
-                                                        <option value="">All warnings (@ScopedCards().Count(HasWarningOnly))</option>
+                                                        <option value="">All warnings</option>
                                                         @foreach (var entry in warningKinds)
                                                         {
                                                             <option value="@entry.Kind">@KindLabel(entry.Kind) (@entry.InvoiceCount)</option>
@@ -285,6 +310,12 @@
                                                             </select>
                                                         }
                                                     }
+                                                }
+
+                                                if (OnDownloadWarningReport.HasDelegate)
+                                                {
+                                                    <Button Variant="ButtonVariant.IconAction" OnClick="OpenWarningDownloadModal" Icon="ti ti-download">
+                                                    </Button>
                                                 }
                                             }
                                             else if (cardFilter == InvoiceCardFilter.ErrorOnly)
@@ -350,7 +381,7 @@
                                                                 Apply to @skuTargets matching
                                                             </button>
                                                         }
-                                        else if (onWarnTab && !string.IsNullOrEmpty(selectedCustomerFilter))
+                                            else if (onWarnTab && !string.IsNullOrEmpty(selectedCustomerFilter))
                                                         {
                                                             var custTargets = CardsWithCustomerKey(selectedCustomerFilter).Count();
                                                             <span class="rp-bulk-label">Bulk action</span>
@@ -496,7 +527,7 @@
                                                     var hasChoices = prep != null && (prep.CustomerChoice != null || prep.ItemChoices.Count > 0);
                                                 }
                                                 <div class="icard @(isWarn ? "is-warn" : "is-ok")">
-                                                
+
                                                     @* ── Header: checkbox (only when selectable) · icon · number + chips · badge · chevron ── *@
                                                     <div class="ich @(isWarn ? "ich-warn" : "ich-ok") @(isExpanded ? "open" : "")"
                                                          @onclick="() => ToggleExpand(card.CardKey)">
@@ -563,7 +594,7 @@
                                                             <i class="ti ti-chevron-down chev @(isExpanded ? "open" : "")" aria-hidden="true"></i>
                                                         </div>
                                                     </div>
-                                                
+
                                                     @* ── Decision strip: always visible while a decision is pending; shown when expanded otherwise ── *@
                                                     @if (prep != null && hasChoices && (isWarn || isExpanded))
                                                     {
@@ -572,7 +603,8 @@
                                                             {
                                                                 <div class="strip-row @(cust.IsConfirmed ? "done" : "")">
                                                                     <div class="strip-msg">
-                                                                        <i class="ti @(cust.IsConfirmed ? "ti-check" : "ti-alert-triangle")" aria-hidden="true"></i>
+                                                                        <i class="ti @(cust.IsConfirmed ? "ti-check" : "ti-alert-triangle")"
+                                                                           aria-hidden="true"></i>
                                                                         <span>@cust.Message</span>
                                                                     </div>
                                                                     <div class="strip-ctl">
@@ -594,6 +626,12 @@
                                                                             <Button Title="Confirm" OnClick="() => ConfirmCustomerChoice(card)" disabled="@(!cust.CanConfirm)" />
                                                                         }
                                                                     </div>
+                                                                    @if (!string.IsNullOrEmpty(cust.FileNote) && !cust.IsConfirmed)
+                                                                    {
+                                                                        <div class="strip-err">
+                                                                            <i class="ti ti-file-alert" aria-hidden="true"></i> @cust.FileNote
+                                                                        </div>
+                                                                    }
                                                                     @if (!string.IsNullOrEmpty(cust.ValidationMessage))
                                                                     {
                                                                         <div class="strip-err">
@@ -606,7 +644,8 @@
                                                             {
                                                                 <div class="strip-row @(choice.IsConfirmed ? "done" : "")">
                                                                     <div class="strip-msg">
-                                                                        <i class="ti @(choice.IsConfirmed ? "ti-check" : "ti-alert-triangle")" aria-hidden="true"></i>
+                                                                        <i class="ti @(choice.IsConfirmed ? "ti-check" : "ti-alert-triangle")"
+                                                                           aria-hidden="true"></i>
                                                                         <span>@choice.Message</span>
                                                                     </div>
                                                                     <div class="strip-ctl">
@@ -631,11 +670,17 @@
                                                                             <Button Title="Confirm" OnClick="() => ConfirmChoice(card, choice)" />
                                                                         }
                                                                     </div>
+                                                                    @if (!string.IsNullOrEmpty(choice.FileNote) && !choice.IsConfirmed)
+                                                                    {
+                                                                        <div class="strip-err">
+                                                                            <i class="ti ti-file-alert" aria-hidden="true"></i> @choice.FileNote
+                                                                        </div>
+                                                                    }
                                                                 </div>
                                                             }
                                                         </div>
                                                     }
-                                                
+
                                                     @* ── Informational notes (resolved / no action needed) ── *@
                                                     @if (prep != null)
                                                     {
@@ -647,7 +692,7 @@
                                                             </div>
                                                         }
                                                     }
-                                                
+
                                                     @* ── Expanded body: facts grid + items table ── *@
                                                     @if (isExpanded && prep != null)
                                                     {
@@ -686,7 +731,7 @@
                                                                     }
                                                                 </div>
                                                             }
-                                                
+
                                                             @if (prep.Items != null && prep.Items.Count > 0)
                                                             {
                                                                 var showBilled = prep.Items.Any(i => i.BilledAmount.HasValue);
@@ -761,7 +806,7 @@
                                                             }
                                                         </div>
                                                     }
-                                                
+
                                                     @* ── Footer: what selection means for this card ── *@
                                                     <div class="ft @(CardFooterGood(card) ? "ft-ok" : "")">@CardFooterText(card)</div>
                                                 </div>
@@ -788,8 +833,7 @@
                                                                 <div class="ich-title">
                                                                     <div class="inv-num">@grp.Title</div>
                                                                     @{
-                                                                        var grpSheets = ShowSheets ? SheetNamesOf(grp.Occurrences).ToList() : new
-          List<string>();
+                                                                        var grpSheets = ShowSheets ? SheetNamesOf(grp.Occurrences).ToList() : new List<string>();
                                                                     }
                                                                     @if (!string.IsNullOrWhiteSpace(grp.Subtitle) || grpSheets.Count > 0)
                                                                     {
@@ -825,11 +869,9 @@
                                                         <div class="ft ft-er">Can't be selected or committed</div>
                                                     </div>
                                                 </Virtualize>
- 
                                             }
                                             else
                                             {
-
                                                 <Virtualize Items="errorCards" Context="card" ItemSize="72">
                                                     @{
                                                         var grouped = GetGroupedIssues(card, selectedErrorFilter);
@@ -874,7 +916,7 @@
                                                                 <i class="ti ti-chevron-down chev @(isExpanded ? "open" : "")" aria-hidden="true"></i>
                                                             </div>
                                                         </div>
-                                                    
+
                                                         @* On-hold notes are always shown, so users don't have to click to find out why. *@
                                                         @if ((isExpanded || isHold) && grouped.Any())
                                                         {
@@ -893,7 +935,6 @@
                                                         <div class="ft ft-er">Can't be selected or committed</div>
                                                     </div>
                                                 </Virtualize>
-                                                    
                                             }
                                         }
                                     </div>
@@ -925,14 +966,14 @@
                                                 <span>Amount summary</span>
                                                 <span class="amt-head-sub">@totals.Invoices.ToString("N0") invoice@(totals.Invoices == 1 ? "" : "s")</span>
                                             </div>
-
                                             <div class="amt-verdict">
                                                 @if (totals.HasFile)
                                                 {
                                                     <div class="amt-verdict-main @DiffClass(totals.Diff)">@DiffHeadline(totals.Diff)</div>
                                                     <div class="amt-verdict-sub">@DiffSubline(totals.Diff, totals.File)</div>
                                                     <div class="amt-bar" aria-hidden="true">
-                                                        <span class="amt-bar-file" style="width:@BarWidth(totals.File, totals.Company, true)"></span>
+                                                        <span class="amt-bar-file"
+                                                              style="width:@BarWidth(totals.File, totals.Company, true)"></span>
                                                         <span class="amt-bar-co" style="width:@BarWidth(totals.File, totals.Company, false)"></span>
                                                     </div>
                                                     <div class="amt-legend">
@@ -942,7 +983,7 @@
                                                                 <b>₱@totals.File.ToString("N2")</b></span>
                                                             </div>
                                                         }
-                                                else
+                                    else
                                                         {
                                                             <div class="amt-verdict-main">₱@totals.Company.ToString("N2")</div>
                                                             <div class="amt-verdict-sub">Company amount. The file has no Net Amount to compare with.</div>
@@ -1005,7 +1046,7 @@
                                         </div>
                                     }
                                     @if (!ReadOnly && ImportResult != null && ImportResult.PreparedInvoices != null &&
-                                ImportResult.PreparedInvoices.Count > 0)
+                                         ImportResult.PreparedInvoices.Count > 0)
                                     {
                                         <button type="button" class="btn-commit" disabled="@(!CanCommit)" @onclick="OpenCommitConfirmModal">
                                             <i class="ti ti-send" aria-hidden="true"></i>
@@ -1021,16 +1062,18 @@
 
                     @if (showDownloadModal)
                     {
-                        var downloadTypes = GetDistinctErrorMessages();
-                        var previewCount = BuildReportEntries(downloadScopeAll ? null : downloadErrorType)
-                            .Select(e => e.Source).Distinct().Count();
+                        var isWarnReport = downloadKind == ReportKind.Warnings;
+                        var typeCards = DownloadTypeCards();
+                        var typeTotal = typeCards.Sum(t => t.Count);
+                        var preview = DownloadPreview(downloadStatus);
+                        var allTypesOn = typeCards.Count > 0 && typeCards.All(t => downloadTypes.Contains(t.Value));
                         <div class="modal-overlay" style="z-index:1100;">
-                            <div class="modal-box" style="max-width:460px;">
+                            <div class="modal-box dl-modal">
                                 <div class="modal-header-ent">
                                     <div class="mh-left">
                                         <div class="mh-icon"><i class="ti ti-download" aria-hidden="true"></i></div>
                                         <div>
-                                            <div class="mh-title">Download error report</div>
+                                            <div class="mh-title">@(isWarnReport ? "Download warning report" : "Download error report")</div>
                                             <div class="mh-sub">Includes every original column from your file</div>
                                         </div>
                                     </div>
@@ -1038,35 +1081,74 @@
                                         <i class="ti ti-x" aria-hidden="true"></i>
                                     </button>
                                 </div>
-                                <div class="modal-body-ent">
-                                    <label style="display:block;margin-bottom:8px;">
-                                        <input type="radio" name="dl-scope" checked="@downloadScopeAll"
-                                               @onchange="() => downloadScopeAll = true" />
-                                        All errors
-                                    </label>
-                                    <label style="display:block;margin-bottom:8px;">
-                                        <input type="radio" name="dl-scope" checked="@(!downloadScopeAll)"
-                                               @onchange="() => downloadScopeAll = false" />
-                                        Only a specific error
-                                    </label>
-                                    @if (!downloadScopeAll)
+                                <div class="modal-body-ent dl-body">
+                                    @if (isWarnReport)
                                     {
-                                        <select value="@downloadErrorType" @onchange="e => downloadErrorType = e.Value?.ToString()">
-                                            <option value="">-- select error --</option>
-                                            @foreach (var t in downloadTypes)
+                                        <div class="dl-section-head"><span class="dl-section-label">Decision status</span></div>
+                                        <div class="dl-status">
+                                            @foreach (var scope in Enum.GetValues<WarningStatusScope>())
                                             {
-                                                <option value="@t.Message">@t.Message (@t.Count)</option>
+                                                var counts = DownloadPreview(scope);
+                                                <button type="button" class="dl-status-tile @(downloadStatus == scope ? "on" : "")"
+                                                        aria-pressed="@(downloadStatus == scope)" @onclick="() => downloadStatus = scope">
+                                                    <span class="dl-status-num">@counts.Invoices.ToString("N0")</span>
+                                                    <span class="dl-status-sub">@ScopeLabel(scope) · @counts.Rows.ToString("N0") lines</span>
+                                                </button>
                                             }
-                                        </select>
+                                        </div>
                                     }
-                                    <p class="hint-text" style="margin-top:12px;">@previewCount row(s) will be exported.</p>
+
+                                    <div class="dl-section-head">
+                                        <span class="dl-section-label">What to include</span>
+                                        @if (typeCards.Count > 0)
+                                        {
+                                            <button type="button" class="dl-link" @onclick="() => SetAllDownloadTypes(typeCards, !allTypesOn)">
+                                                @(allTypesOn ? "Clear all" : "Select all")
+                                            </button>
+                                        }
+                                    </div>
+                                    <div class="dl-types">
+                                        @if (typeCards.Count == 0)
+                                        {
+                                            <div class="dl-empty">@(isWarnReport ? "No warnings with this decision status." : "No errors to download.")</div>
+                                        }
+                                        @foreach (var t in typeCards)
+                                        {
+                                            var on = downloadTypes.Contains(t.Value);
+                                            var share = typeTotal == 0 ? 0d : t.Count * 100d / typeTotal;
+                                            var shareText = share > 0 && share < 1 ? "<1%" : $"{Math.Round(share):0}%";
+                                            var barWidth = ((int)Math.Round(share)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                                            <label class="dl-type @(isWarnReport ? "dl-warn" : "dl-err") @(on ? "on" : "")">
+                                                <input type="checkbox" class="dl-check" checked="@on"
+                                                       @onchange="e => ToggleDownloadType(t.Value, e.Value is true)" />
+                                                <span class="dl-type-main">
+                                                    <span class="dl-type-title">@t.Label</span>
+                                                    @if (!string.IsNullOrEmpty(t.Description))
+                                                    {
+                                                        <span class="dl-type-desc">@t.Description</span>
+                                                    }
+                                                    <span class="dl-bar"><span style="width:@(barWidth)%"></span></span>
+                                                </span>
+                                                <span class="dl-type-count">
+                                                    <strong>@t.Count.ToString("N0")</strong>
+                                                    <span>@shareText</span>
+                                                </span>
+                                            </label>
+                                        }
+                                    </div>
                                 </div>
-                                <div class="modal-footer-ent">
-                                    <button type="button" class="btn-commit"
-                                            disabled="@(!downloadScopeAll && string.IsNullOrEmpty(downloadErrorType))" @onclick="ConfirmDownload">
+                                <div class="modal-footer-ent dl-footer">
+                                    <div class="dl-summary">
+                                        <div><strong>@preview.Rows.ToString("N0") @(isWarnReport ? "warning lines" : "rows")</strong> · @preview.Invoices.ToString("N0") invoices</div>
+                                        @if (isWarnReport)
+                                        {
+                                            <div class="dl-note">Pick in the yellow cells, save, then import the same file again.</div>
+                                        }
+                                    </div>
+                                    <button type="button" class="btn-close-modal" @onclick="CloseDownloadModal">Cancel</button>
+                                    <button type="button" class="btn-commit" disabled="@(preview.Rows == 0)" @onclick="ConfirmDownload">
                                         <i class="ti ti-download" aria-hidden="true"></i> Download
                                     </button>
-                                    <button type="button" class="btn-close-modal" @onclick="CloseDownloadModal">Cancel</button>
                                 </div>
                             </div>
                         </div>
@@ -1082,6 +1164,7 @@
     [Parameter] public EventCallback OnCommit { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
     [Parameter] public EventCallback<List<ErrorReportEntry>> OnDownloadErrorReport { get; set; }
+    [Parameter] public EventCallback<List<WarningReportEntry>> OnDownloadWarningReport { get; set; }
     [Parameter] public bool ReadOnly { get; set; }
     [Parameter] public bool IsAdmin { get; set; }
     // Sheet names the file has for this template, so a sheet that contributed no rows can still be listed.
@@ -1114,10 +1197,24 @@
 
     private enum InvoiceSortMode { RowAscending, InvoiceNumber, InvoiceDateAscending, InvoiceDateDescending }
     private enum InvoiceCardFilter { SuccessOnly, ErrorOnly, WarningOnly }
+    private enum ReportKind { Errors, Warnings }
 
     private bool showDownloadModal;
-    private bool downloadScopeAll = true;
-    private string? downloadErrorType;
+    // Ticked types: error types (error report) or ChoiceKind names (warning report).
+    private readonly HashSet<string> downloadTypes = new(StringComparer.Ordinal);
+    private WarningStatusScope downloadStatus = WarningStatusScope.Pending;
+    private enum WarningStatusScope { Pending, Confirmed, Both }
+    private sealed record DownloadTypeCard(string Value, string Label, string? Description, int Count);
+    private ReportKind downloadKind = ReportKind.Errors;
+
+    // Picks read from a re-imported warning report: applied once per import result, then summarised in a banner.
+    private ImportSalesInvoiceResult? _picksAppliedFor;
+    private FilePicksSummary? filePicksSummary;
+    private sealed record FilePicksSummary(int Customers, int Skus, int Uoms, int NotApplied)
+    {
+        public int Applied => Customers + Skus + Uoms;
+    }
+    private enum PickOutcome { None, Apply, Disagree, Unreadable, Stale }
 
     // ── Caches ────────────────────────────────────────────────────────────
     private List<InvoiceCardViewModel>? _cachedCards;
@@ -1152,7 +1249,7 @@
             commitError = null;
             customerChoiceError = null;
             InvalidateCaches();
-            
+
 
             foreach (var p in ImportResult?.PreparedInvoices ?? new List<PreparedInvoice>())
             {
@@ -1160,6 +1257,132 @@
             }
         }
         else if (!Show) { wasShown = false; }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Show || ImportResult is null || ReadOnly || ReferenceEquals(_picksAppliedFor, ImportResult)) return;
+
+        _picksAppliedFor = ImportResult;
+        filePicksSummary = await ApplyPicksFromFileAsync(ImportResult);
+        InvalidateCaches();
+    }
+
+    /// <summary>
+    /// A re-imported warning report carries the user's picks in its "Fix - Pick ..." columns. Each pick is fed through the
+    /// same apply/confirm path as choosing it in this modal, and only when it names one of the candidates this import computed.
+    /// Every decision is settled on its own: a blank cell leaves it pending, nothing confirms another decision as a side effect.
+    /// </summary>
+    private async Task<FilePicksSummary?> ApplyPicksFromFileAsync(ImportSalesInvoiceResult result)
+    {
+        var columns = result.Sheets.ToDictionary(
+            kv => kv.Key,
+            kv => (Customer: WarningFixFile.FindColumn(kv.Value.RawHeaders, WarningFixFile.PickCustomerHeader),
+                   Item: WarningFixFile.FindColumn(kv.Value.RawHeaders, WarningFixFile.PickItemHeader)));
+        if (!columns.Values.Any(c => c.Customer >= 0 || c.Item >= 0)) return null;
+
+        string? CellAt(SourceRowKey key, bool customer)
+        {
+            if (!result.Sheets.TryGetValue(key.SheetIndex, out var sheet) || !columns.TryGetValue(key.SheetIndex, out var cols)) return null;
+            var col = customer ? cols.Customer : cols.Item;
+            return col >= 0 && sheet.RawRows.TryGetValue(key.RowNumber, out var cells) && col < cells.Length ? cells[col] : null;
+        }
+
+        int customers = 0, skus = 0, uoms = 0, notApplied = 0;
+
+        // "row 5: C1 - ONE; row 7: C2 - TWO": which rows of the file disagree, and on what (labels without their ID token).
+        string Conflicts(IEnumerable<SourceRowKey> sources, bool customer) => string.Join("; ", sources
+            .Distinct()
+            .Select(k => (Key: k, Value: CellAt(k, customer)))
+            .Where(x => !string.IsNullOrWhiteSpace(x.Value))
+            .OrderBy(x => x.Key.SheetIndex).ThenBy(x => x.Key.RowNumber)
+            .Select(x => $"row {result.RowToken(x.Key)}: {WarningFixFile.StripToken(x.Value!)}"));
+
+        string NoteFor(PickOutcome outcome, string what, string? conflicts = null) => outcome switch
+        {
+            PickOutcome.Disagree => $"Rows of this {what} picked different options in your file ({conflicts}), so none was applied. Choose here.",
+            PickOutcome.Unreadable => "The pick in your file couldn't be read (was it typed instead of chosen from the dropdown?), so it wasn't applied. Choose here.",
+            _ => "The pick in your file is no longer one of the options, so it wasn't applied. Choose here."
+        };
+
+        // A snapshot: applying a customer can merge one invoice into another and remove it from the list.
+        foreach (var p in result.PreparedInvoices.ToList())
+        {
+            if (!result.PreparedInvoices.Contains(p) || p.Invoice is null || p.IsSaved || p.Issues.Count > 0) continue;
+
+            var rows = p.RawItems.SelectMany(r => r.Item.SourceRows.Select(s => (Source: s, r.Item.LineItemId))).ToList();
+
+            // Items first: they never move the invoice. The customer last, as it may merge this invoice into another.
+            foreach (var choice in p.ItemChoices)
+            {
+                var outcome = DecidePick(
+                    rows.Where(r => r.LineItemId == choice.LineItemId).Select(r => CellAt(r.Source, customer: false)),
+                    v => WarningFixFile.ParseItem(v, out var sid, out var uid) == WarningFixFile.PickState.Valid ? ((int, int)?)(sid, uid) : null,
+                    k => choice.Candidates.FirstOrDefault(c => c.SubdItemId == k.Item1 && c.ItemsUomId == k.Item2),
+                    out var cand);
+
+                if (outcome == PickOutcome.None) continue;
+                if (outcome != PickOutcome.Apply)
+                {
+                    choice.FileNote = NoteFor(outcome, "line",
+                        Conflicts(rows.Where(r => r.LineItemId == choice.LineItemId).Select(r => r.Source), customer: false));
+                    notApplied++;
+                    continue;
+                }
+
+                choice.Select(cand!);
+                ApplyCandidate(p, choice, cand!);
+                choice.Confirm();
+                choice.FileNote = null;
+                if (choice.Kind == ChoiceKind.Uom) uoms++; else skus++;
+            }
+
+            if (p.CustomerChoice is { } cust)
+            {
+                var outcome = DecidePick(
+                    rows.Select(r => CellAt(r.Source, customer: true)),
+                    v => WarningFixFile.ParseCustomer(v, out var id) == WarningFixFile.PickState.Valid ? id : (int?)null,
+                    id => cust.Candidates.FirstOrDefault(c => c.CustomerId == id),
+                    out var cand);
+
+                if (outcome == PickOutcome.None) { }
+                else if (outcome != PickOutcome.Apply)
+                {
+                    cust.FileNote = NoteFor(outcome, "invoice", Conflicts(rows.Select(r => r.Source), customer: true));
+                    notApplied++;
+                }
+                else
+                {
+                    var rejected = await ApplyCustomerAsync(p, cand!);
+                    if (rejected != null) { cust.FileNote = rejected; notApplied++; }
+                    else if (!result.PreparedInvoices.Contains(p)) customers++;   // merged into the matching invoice
+                    else if (cust.CanConfirm) { cust.Confirm(); cust.FileNote = null; customers++; }
+                    else { cust.FileNote = "Your pick from the file was selected, but it can't be confirmed yet (see below)."; notApplied++; }
+                }
+            }
+
+            p.DropSelectionIfNotReady();
+        }
+
+        return new FilePicksSummary(customers, skus, uoms, notApplied);
+    }
+
+    // Blank everywhere: no decision. All filled cells must name the same candidate, and it must be one of the fresh candidates.
+    private static PickOutcome DecidePick<TKey, TCand>(IEnumerable<string?> values, Func<string, TKey?> parse,
+        Func<TKey, TCand?> find, out TCand? match) where TKey : struct where TCand : class
+    {
+        match = null;
+        var filled = values.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v!).ToList();
+        if (filled.Count == 0) return PickOutcome.None;
+
+        var keys = filled.Select(parse).ToList();
+        if (keys.Any(k => k is null)) return PickOutcome.Unreadable;
+
+        var distinct = keys.Select(k => k!.Value).Distinct().ToList();
+        if (distinct.Count > 1) return PickOutcome.Disagree;
+
+        match = find(distinct[0]);
+        return match is null ? PickOutcome.Stale : PickOutcome.Apply;
     }
 
     private static bool HasWarningOnly(InvoiceCardViewModel c) =>
@@ -1784,7 +2007,7 @@ i.SheetIndex))
         nums.Count <= 1
             ? string.Concat(nums)
             : $"{string.Join(", ", nums.Take(nums.Count - 1))} & {nums[^1]}";
-        
+
     // One place for how a source row is shown: "Row 5" for a single-sheet file, "Sales!5" when several sheets were read.
     private string FormatSource(SourceRowKey key) =>
         ImportResult?.FormatSource(key) ?? (key.RowNumber > 0 ? $"Row {key.RowNumber}" : "File");
@@ -1804,30 +2027,241 @@ i.SheetIndex))
         return tokens.Count <= 3 ? string.Join(", ", tokens) : $"{string.Join(", ", tokens.Take(3))} +{tokens.Count - 3}";
     }
 
-    // ── Error report pop-up ───────────────────────────────────────────────
+    // ── Report download pop-up (errors and warnings) ──────────────────────
     private void OpenDownloadModal()
     {
-        downloadErrorType = selectedErrorFilter;
-        downloadScopeAll = string.IsNullOrWhiteSpace(selectedErrorFilter);
+        downloadKind = ReportKind.Errors;
+        downloadTypes.Clear();
+        // Every type starts ticked; an active error filter narrows it to that one.
+        if (!string.IsNullOrWhiteSpace(selectedErrorFilter)) downloadTypes.Add(selectedErrorFilter);
+        else foreach (var t in DownloadTypeCards()) downloadTypes.Add(t.Value);
+        showDownloadModal = true;
+    }
+
+    private void OpenWarningDownloadModal()
+    {
+        downloadKind = ReportKind.Warnings;
+        downloadStatus = WarningStatusScope.Pending;
+        downloadTypes.Clear();
+        if (!string.IsNullOrWhiteSpace(selectedWarningKindFilter)) downloadTypes.Add(selectedWarningKindFilter);
+        else foreach (var k in Enum.GetValues<ChoiceKind>()) downloadTypes.Add(k.ToString());
         showDownloadModal = true;
     }
 
     private void CloseDownloadModal() => showDownloadModal = false;
 
-    private List<ErrorReportEntry> BuildReportEntries(string? errorType) =>
+    private void ToggleDownloadType(string value, bool on)
+    {
+        if (on) downloadTypes.Add(value); else downloadTypes.Remove(value);
+    }
+
+    private void SetAllDownloadTypes(List<DownloadTypeCard> cards, bool on)
+    {
+        foreach (var t in cards) ToggleDownloadType(t.Value, on);
+    }
+
+    private static string ScopeLabel(WarningStatusScope scope) => scope switch
+    {
+        WarningStatusScope.Pending => "Pending",
+        WarningStatusScope.Confirmed => "Confirmed",
+        _ => "Both"
+    };
+
+    // The cards under "What to include": error types counted in rows, warning kinds counted in invoices (for the chosen status).
+    private List<DownloadTypeCard> DownloadTypeCards()
+    {
+        if (downloadKind == ReportKind.Errors)
+        {
+            return ScopedCards()
+                .SelectMany(c => ErrorEntriesForCard(c, null))
+                .GroupBy(e => e.ErrorType)
+                .Select(g => new DownloadTypeCard(g.Key,
+                    string.IsNullOrWhiteSpace(g.Key) ? "Other errors" : g.Key.TrimEnd('.'),
+                    ErrorTypeDescription(g.Key),
+                    g.Select(e => e.Source).Distinct().Count()))
+                .Where(t => t.Count > 0)
+                .OrderByDescending(t => t.Count).ThenBy(t => t.Label)
+                .ToList();
+        }
+
+        var cards = ScopedCards().ToList();
+        return Enum.GetValues<ChoiceKind>()
+            .Select(k => new DownloadTypeCard(k.ToString(), WarningKindTitle(k), WarningKindDescription(k),
+                cards.Count(c => InWarningReport(c.Prepared, c.HasErrors, new[] { k.ToString() }, downloadStatus))))
+            .Where(t => t.Count > 0)
+            .OrderByDescending(t => t.Count)
+            .ToList();
+    }
+
+    // Rows and invoices the download would hold with the ticked types (and, for warnings, the given status).
+    private (int Rows, int Invoices) DownloadPreview(WarningStatusScope status)
+    {
+        if (downloadKind == ReportKind.Warnings)
+        {
+            var invoices = ScopedCards().Where(c => InWarningReport(c.Prepared, c.HasErrors, downloadTypes, status)).ToList();
+            return (invoices.Sum(c => c.Prepared!.RawItems.SelectMany(r => r.Item.SourceRows).Distinct().Count()), invoices.Count);
+        }
+
+        var perCard = ScopedCards().Select(c => ErrorEntriesForCard(c, downloadTypes).ToList()).Where(l => l.Count > 0).ToList();
+        return (perCard.SelectMany(l => l.Select(e => e.Source)).Distinct().Count(), perCard.Count);
+    }
+
+    private static string? ErrorTypeDescription(string type) => type switch
+    {
+        "Already Exists" => "Sales invoice code is already in the system",
+        "Duplicate Invoice Code" => "The same invoice code is used more than once",
+        "Customer Not Found" => "Customer code isn't mapped for this subdistributor",
+        "SKU Not Found" => "Item code doesn't match any SKU",
+        "UOM Not Found" => "Unit isn't set up for this item",
+        "Invalid UOM" => "Unit isn't valid for this item",
+        "UOM Error" => "There's a problem with the unit on this line",
+        "Quantity Error" => "Quantity is missing or isn't a number",
+        "Amount Error" => "Amount is missing or isn't a number",
+        "Order Type Missing" => "Order type must be Invoice or Credit",
+        "Duplicated In Excel" => "The same row appears more than once in the file",
+        "No Valid Items" => "The invoice has no lines that can be imported",
+        _ => null
+    };
+
+    private static string WarningKindTitle(ChoiceKind k) => k switch
+    {
+        ChoiceKind.Customer => "Multiple customer matches",
+        ChoiceKind.Sku => "Multiple SKU matches",
+        ChoiceKind.Uom => "Multiple UOM matches",
+        _ => k.ToString()
+    };
+
+    private static string WarningKindDescription(ChoiceKind k) => k switch
+    {
+        ChoiceKind.Customer => "Customer code matched more than one record",
+        ChoiceKind.Sku => "Item code matched more than one product",
+        ChoiceKind.Uom => "Unit matched more than one setup for the item",
+        _ => string.Empty
+    };
+
+    private List<ErrorReportEntry> BuildReportEntries(IReadOnlyCollection<string>? types) =>
         ScopedCards()
-            .Where(c => c.HasErrors)
-            .SelectMany(c => EffectiveIssues(c).Where(i => !i.IsHoldNote && IssueInSheet(i)))
-            .Where(i => i.RowNumber > 0)
-            .Select(i => new ErrorReportEntry(i.RowNumber, NormalizeSalesIssueType(i), i.Message, i.SheetIndex))
-            .Where(e => string.IsNullOrWhiteSpace(errorType) || e.ErrorType == errorType)
+            .SelectMany(c => ErrorEntriesForCard(c, types))
             .Distinct()
             .ToList();
 
+    // types: the error types to keep, or null for all.
+    private IEnumerable<ErrorReportEntry> ErrorEntriesForCard(InvoiceCardViewModel c, IReadOnlyCollection<string>? types) =>
+        !c.HasErrors
+            ? Enumerable.Empty<ErrorReportEntry>()
+            : EffectiveIssues(c)
+                .Where(i => !i.IsHoldNote && IssueInSheet(i) && i.RowNumber > 0)
+                .Select(i => new ErrorReportEntry(i.RowNumber, NormalizeSalesIssueType(i), i.Message, i.SheetIndex))
+                .Where(e => types is null || types.Contains(e.ErrorType));
+
+    private static string WarningTypeLabel(ChoiceKind k) => k switch
+    {
+        ChoiceKind.Sku => "SKU conflict",
+        ChoiceKind.Uom => "UOM match",
+        ChoiceKind.Customer => "Customer match",
+        _ => "Other"
+    };
+
+    // Does this invoice go into the warning report? It needs a decision of a ticked kind with the chosen status.
+    // Once in, every row of the invoice is written (see WarningEntriesForCard).
+    private static bool InWarningReport(PreparedInvoice? p, bool hasErrors, IReadOnlyCollection<string> kinds, WarningStatusScope status)
+    {
+        if (p?.Invoice is null || hasErrors || p.IsSaved) return false;
+        bool Wanted(ChoiceKind k, bool confirmed) => kinds.Contains(k.ToString()) && status switch
+        {
+            WarningStatusScope.Pending => !confirmed,
+            WarningStatusScope.Confirmed => confirmed,
+            _ => true
+        };
+        return (p.CustomerChoice is { } c && Wanted(ChoiceKind.Customer, c.IsConfirmed))
+               || p.ItemChoices.Any(ch => Wanted(ch.Kind, ch.IsConfirmed));
+    }
+
+    private IEnumerable<WarningReportEntry> BuildWarningEntries(IReadOnlyCollection<string> kinds, WarningStatusScope status) =>
+        ScopedCards().SelectMany(c => WarningEntriesForCard(c, kinds, status));
+
+    /// <summary>
+    /// One entry per source row of the invoice, so the report re-imports as the complete invoice with no row twice.
+    /// The customer pick is offered on every row (all rows of an invoice share one customer); an item pick only on its own line.
+    /// </summary>
+    private IEnumerable<WarningReportEntry> WarningEntriesForCard(InvoiceCardViewModel card, IReadOnlyCollection<string> kinds, WarningStatusScope status)
+    {
+        var p = card.Prepared;
+        if (!InWarningReport(p, card.HasErrors, kinds, status)) yield break;
+
+        var cust = p!.CustomerChoice;
+        var custKey = cust is null ? null : $"C|{card.CardKey}";
+        var custOptions = cust?.Candidates.Select(WarningFixFile.CustomerLabel).ToList();
+        // Only a confirmed decision is pre-filled. A pending one is left blank (blank = decide later), so re-importing the file
+        // untouched never confirms a guess; the current guess is named in the message instead.
+        var custPick = cust is { IsConfirmed: true, Selected: { } selCust } ? WarningFixFile.CustomerLabel(selCust) : null;
+        var custMessage = cust is null ? null
+            : cust.IsConfirmed ? $"Customer confirmed: {cust.Selected?.CustomerCode} - {cust.Selected?.CustomerName}."
+            : $"Customer '{cust.Label}' matches {cust.Candidates.Count} records: choose one in \"{WarningFixFile.PickCustomerHeader}\"."
+              + (cust.Selected is { } guess ? $" Suggested: {guess.CustomerCode} - {guess.CustomerName}." : string.Empty)
+              + (cust.CanConfirm ? string.Empty : $" Note: {cust.ValidationMessage}");
+
+        var rows = p.RawItems
+            .SelectMany(r => r.Item.SourceRows.Select(s => (Source: s, r.Item.LineItemId)))
+            .GroupBy(x => x.Source)
+            .Select(g => g.First())
+            .OrderBy(x => x.Source.SheetIndex).ThenBy(x => x.Source.RowNumber)
+            .ToList();
+
+        // The customer is one decision for the whole invoice, so it is asked once: on the invoice's first row.
+        // The other rows point there, which leaves no way for rows of one invoice to pick different customers.
+        var firstRow = rows.Count > 0 ? rows[0].Source : default;
+        var firstRowText = ImportResult?.RowToken(firstRow) ?? firstRow.RowNumber.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        foreach (var (source, lineId) in rows)
+        {
+            var isFirstRow = source == firstRow;
+            var item = p.ItemChoices.FirstOrDefault(c => c.LineItemId == lineId);
+            var types = new List<string>();
+            var messages = new List<string>();
+            var pending = false;
+
+            if (cust is not null)
+            {
+                types.Add(WarningTypeLabel(ChoiceKind.Customer));
+                messages.Add(isFirstRow ? custMessage! : $"Customer: chosen on row {firstRowText} for the whole invoice.");
+                pending |= !cust.IsConfirmed;
+            }
+            if (item is not null)
+            {
+                types.Add(WarningTypeLabel(item.Kind));
+                var what = item.Kind == ChoiceKind.Uom ? $"Unit for {item.Label}" : $"Item {item.Label}";
+                messages.Add(item.IsConfirmed
+                    ? $"{what} confirmed: {item.Selected?.SubdItemCode} - {item.Selected?.ItemName} ({item.Selected?.UomName})."
+                    : $"{what} matches {item.Candidates.Count} records: choose one in \"{WarningFixFile.PickItemHeader}\"."
+                      + (item.Selected is { } itemGuess ? $" Suggested: {itemGuess.SubdItemCode} - {itemGuess.ItemName} ({itemGuess.UomName})." : string.Empty));
+                pending |= !item.IsConfirmed;
+            }
+
+            var rowStatus = types.Count == 0 ? string.Empty : pending ? "Pending" : "Confirmed";
+            yield return new WarningReportEntry(
+                source.RowNumber, source.SheetIndex, string.Join("; ", types), string.Join(" ", messages), rowStatus,
+                isFirstRow ? custKey : null, isFirstRow ? custOptions : null, isFirstRow ? custPick : null,
+                item is null ? null : $"I|{card.CardKey}|{item.LineItemId}",
+                item?.Candidates.Select(WarningFixFile.ItemLabel).ToList(),
+                item is { IsConfirmed: true, Selected: { } selItem } ? WarningFixFile.ItemLabel(selItem) : null);
+        }
+    }
+
     private async Task ConfirmDownload()
     {
-        var entries = BuildReportEntries(downloadScopeAll ? null : downloadErrorType);
         showDownloadModal = false;
+        var types = downloadTypes.ToList();
+
+        if (downloadKind == ReportKind.Warnings)
+        {
+            var warnings = BuildWarningEntries(types, downloadStatus).ToList();
+            if (OnDownloadWarningReport.HasDelegate)
+                await OnDownloadWarningReport.InvokeAsync(warnings);
+            return;
+        }
+
+        var entries = BuildReportEntries(types);
         if (OnDownloadErrorReport.HasDelegate)
             await OnDownloadErrorReport.InvokeAsync(entries);
     }
@@ -1938,10 +2372,10 @@ i.SheetIndex))
             .Select(g =>
             {
                 var first = g.First();
-                var occurrences = g.Select(x => x.Issue.Source).Where(r => r.RowNumber > 0).Distinct().OrderBy(r =>
-r.SheetIndex).ThenBy(r => r.RowNumber).ToList();
-                return new FilterGroupCardViewModel(g.Key, first.Parsed.Title, first.Parsed.Subtitle, first.Issue.Message?.Trim() ??
-string.Empty, occurrences);
+                var occurrences = g.Select(x => x.Issue.Source).Where(r => r.RowNumber > 0).Distinct()
+                    .OrderBy(r => r.SheetIndex).ThenBy(r => r.RowNumber).ToList();
+                return new FilterGroupCardViewModel(g.Key, first.Parsed.Title, first.Parsed.Subtitle,
+                    first.Issue.Message?.Trim() ?? string.Empty, occurrences);
             })
             .OrderBy(c => c.Title, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -2148,7 +2582,7 @@ string.Empty, occurrences);
                         : p.SaveErrorMessage;
                     p.Issues ??= new List<ImportSalesInvoiceIssue>();
                     p.Issues.Add(new ImportSalesInvoiceIssue(failedSource.RowNumber, p.InvoiceNumber, msg, string.Empty, string.Empty,
-SheetIndex: failedSource.SheetIndex));
+                        SheetIndex: failedSource.SheetIndex));
                 }
             }
 
@@ -2196,12 +2630,12 @@ SheetIndex: failedSource.SheetIndex));
     }
 
     private static string CustomerOptionLabel(CustomerCandidateOption c) =>
-    string.IsNullOrWhiteSpace(c.Address)
-        ? $"{c.CustomerCode} - {c.CustomerName}"
-        : $"{c.CustomerCode} - {c.CustomerName} · {c.Address}";
+        string.IsNullOrWhiteSpace(c.Address)
+            ? $"{c.CustomerCode} - {c.CustomerName}"
+            : $"{c.CustomerCode} - {c.CustomerName} · {c.Address}";
 
     private static int PendingDecisionCount(PreparedInvoice p) =>
-    p.ItemChoices.Count(c => !c.IsConfirmed) + (p.CustomerChoice is { IsConfirmed: false } ? 1 : 0);
+        p.ItemChoices.Count(c => !c.IsConfirmed) + (p.CustomerChoice is { IsConfirmed: false } ? 1 : 0);
 
     private static bool SameInvoiceNumber(PreparedInvoice a, PreparedInvoice b) =>
         string.Equals(a.InvoiceNumber.Trim(), b.InvoiceNumber.Trim(), StringComparison.OrdinalIgnoreCase);
@@ -2218,7 +2652,7 @@ SheetIndex: failedSource.SheetIndex));
         return other == null ? null
             : $"Invoice '{p.InvoiceNumber}' is also in this file for {other.Invoice.CustomerCode} - {other.Invoice.CustomerName}. "
 +
-            "Rows with the same invoice number must resolve to the same customer. Pick that customer, or fix the file.";
+              "Rows with the same invoice number must resolve to the same customer. Pick that customer, or fix the file.";
     }
 
     private async Task RefreshCustomerValidationAsync(PreparedInvoice p)
@@ -2302,7 +2736,7 @@ null;
     // ── Customer bulk ──
     private IEnumerable<InvoiceCardViewModel> CardsWithCustomerKey(string key) =>
         ScopedCards().Where(c => c.Prepared?.CustomerChoice is { IsConfirmed: false } ch
-                                    && ch.Key.Equals(key, StringComparison.OrdinalIgnoreCase));
+                                 && ch.Key.Equals(key, StringComparison.OrdinalIgnoreCase));
 
     private List<(string Key, string Label, int InvoiceCount)> GetDistinctCustomerConflicts() =>
         ScopedCards().Where(HasWarningOnly)
@@ -2428,6 +2862,7 @@ null;
             selectedCustomerFilter = null;
         }
     }
+
     private string CardFooterText(InvoiceCardViewModel c)
     {
         if (c.Prepared?.IsSaved == true) return "Saved";
@@ -2436,7 +2871,7 @@ null;
         if (IsReady(c)) return "Ready to select and commit";
         return "Can't be selected or committed";
     }
- 
+
     private bool CardFooterGood(InvoiceCardViewModel c) =>
         !ReadOnly && (c.Prepared?.IsSaved == true || IsReady(c));
 

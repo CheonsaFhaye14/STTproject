@@ -1103,6 +1103,233 @@
     cursor: not-allowed;
 }
  
+/* ── Download report pop-up ── */
+::deep .dl-modal {
+    max-width: 520px;
+    width: 100%;
+}
+
+::deep .dl-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+::deep .dl-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 2px;
+}
+
+::deep .dl-section-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #8E897C;
+}
+
+::deep .dl-link {
+    background: none;
+    border: none;
+    padding: 0;
+    font-size: 12px;
+    font-weight: 600;
+    color: #B8911D;
+    cursor: pointer;
+}
+
+::deep .dl-link:hover {
+    text-decoration: underline;
+}
+
+::deep .dl-status {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+}
+
+::deep .dl-status-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 9px 12px;
+    border-radius: 10px;
+    border: 1px solid #E5DFD0;
+    background: #fff;
+    cursor: pointer;
+    text-align: left;
+    transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+::deep .dl-status-tile:hover {
+    border-color: #D9C78A;
+}
+
+::deep .dl-status-tile.on {
+    border-color: #C9A227;
+    box-shadow: 0 0 0 2px rgba(201, 162, 39, 0.18);
+}
+
+::deep .dl-status-num {
+    font-size: 18px;
+    font-weight: 700;
+    color: #1B1B1F;
+    line-height: 1.2;
+}
+
+::deep .dl-status-sub {
+    font-size: 11.5px;
+    color: #8E897C;
+}
+
+::deep .dl-types {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+::deep .dl-type {
+    --dl-accent: #C9A227;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 1px solid #E5DFD0;
+    background: #fff;
+    cursor: pointer;
+    margin: 0;
+    transition: border-color 0.15s, background 0.15s;
+}
+
+::deep .dl-type.dl-err {
+    --dl-accent: #C0392B;
+}
+
+::deep .dl-type.on {
+    border-color: var(--dl-accent);
+}
+
+::deep .dl-type:not(.on) {
+    background: #FAF8F3;
+}
+
+::deep .dl-type:not(.on) .dl-type-title,
+::deep .dl-type:not(.on) .dl-type-count strong {
+    color: #8E897C;
+}
+
+::deep .dl-check {
+    width: 17px;
+    height: 17px;
+    accent-color: var(--dl-accent);
+    cursor: pointer;
+    margin: 0;
+}
+
+::deep .dl-type-main {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+::deep .dl-type-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #1B1B1F;
+}
+
+::deep .dl-type-desc {
+    font-size: 12px;
+    color: #8E897C;
+}
+
+::deep .dl-bar {
+    display: block;
+    height: 4px;
+    border-radius: 4px;
+    background: #EFEAE0;
+    margin-top: 5px;
+    overflow: hidden;
+}
+
+::deep .dl-bar > span {
+    display: block;
+    height: 100%;
+    min-width: 2px;
+    border-radius: 4px;
+    background: var(--dl-accent);
+}
+
+::deep .dl-type:not(.on) .dl-bar > span {
+    background: #D6D0C2;
+}
+
+::deep .dl-type-count {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    line-height: 1.2;
+}
+
+::deep .dl-type-count strong {
+    font-size: 15px;
+    font-weight: 700;
+    color: #1B1B1F;
+}
+
+::deep .dl-type-count span {
+    font-size: 11px;
+    color: #8E897C;
+}
+
+::deep .dl-empty {
+    padding: 14px;
+    border-radius: 10px;
+    border: 1px dashed #E5DFD0;
+    font-size: 12.5px;
+    color: #8E897C;
+    text-align: center;
+}
+
+::deep .dl-footer {
+    justify-content: flex-end;
+}
+
+::deep .dl-summary {
+    margin-right: auto;
+    font-size: 12.5px;
+    color: #8E897C;
+}
+
+::deep .dl-summary strong {
+    color: #1B1B1F;
+}
+
+::deep .dl-note {
+    font-size: 11.5px;
+    margin-top: 2px;
+}
+
+@media (max-width: 520px) {
+    ::deep .dl-status {
+        grid-template-columns: 1fr;
+    }
+
+    ::deep .dl-footer {
+        flex-wrap: wrap;
+    }
+
+    ::deep .dl-summary {
+        width: 100%;
+    }
+}
+
 /* ── Responsive layout ── */
 @media (max-width: 700px) {
     #import-sales-invoice-overlay.modal-overlay {
