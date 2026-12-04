@@ -82,21 +82,7 @@ public class MapItemService : IMapItemService
                 PPG = ci.Ppg ?? string.Empty,
                 CompanyItemId = ci.CompanyItemId,
                 StockPrice = ci.StockPrice,
-                EffectivityDate = ci.CompanyItemPriceHistories
-                    .Where(h => h.AppliedDate == null)
-                    .OrderByDescending(h => h.EffectivityDate)
-                    .Select(h => (DateTime?)h.EffectivityDate)
-                    .FirstOrDefault(),
-                PriceIncreaseAmount = ci.CompanyItemPriceHistories
-                    .Where(h => h.AppliedDate == null)
-                    .OrderByDescending(h => h.EffectivityDate)
-                    .Select(h => (decimal?)h.PriceIncreaseAmount)
-                    .FirstOrDefault(),
-                RecentAppliedDate = ci.CompanyItemPriceHistories
-                    .Where(h => h.AppliedDate >= recentCutoff)
-                    .OrderByDescending(h => h.AppliedDate)
-                    .Select(h => (DateTime?)h.AppliedDate)
-                    .FirstOrDefault(),
+                // EffectivityDate, PriceIncreaseAmount and RecentAppliedDate are filled from price history below.
             });
 
         if (!string.IsNullOrWhiteSpace(principal))
@@ -116,9 +102,30 @@ public class MapItemService : IMapItemService
                 : query.Where(item => !mappedCompanyItemIds.Contains(item.CompanyItemId));
         }
 
-        return await query
+        var items = await query
             .OrderBy(item => item.CompanyItemCode)
             .ToListAsync(cancellationToken);
+
+        // Price history is read once: only pending rows and rows applied since the cutoff (a handful), instead of
+        // three lookups per item (which cost ~380 ms of worktable spools for 10k items). See PendingPriceHistory.
+        var historyRows = await context.CompanyItemPriceHistories
+            .AsNoTracking()
+            .Where(h => h.AppliedDate == null || h.AppliedDate >= recentCutoff)
+            .Select(h => new PriceHistoryRow(h.CompanyItemPriceHistoryId, h.CompanyItemId, h.EffectivityDate, h.PriceIncreaseAmount, h.AppliedDate))
+            .ToListAsync(cancellationToken);
+
+        var picks = PendingPriceHistory.Pick(historyRows);
+        foreach (var item in items)
+        {
+            if (picks.TryGetValue(item.CompanyItemId, out var pick))
+            {
+                item.EffectivityDate = pick.EffectivityDate;
+                item.PriceIncreaseAmount = pick.PriceIncreaseAmount;
+                item.RecentAppliedDate = pick.RecentAppliedDate;
+            }
+        }
+
+        return items;
     }
 
 
