@@ -41,27 +41,7 @@ namespace STTproject.Features.Admin.Dashboard.Services
                 })
                 .ToListAsync();
 
-            // Flatten first, then group — keeps the navigation out of the aggregates so EF can translate it.
-            var amounts = await db.SalesInvoiceItems
-                .AsNoTracking()
-                .Select(x => new
-                {
-                    x.SalesInvoice.SubDistributorId,
-                    x.SalesInvoice.SalesInvoiceDate.Year,
-                    x.SalesInvoice.SalesInvoiceDate.Month,
-                    InvoiceAmount = x.SalesInvoice.OrderType == OrderTypeCredit ? 0m : x.Amount,
-                    CreditAmount = x.SalesInvoice.OrderType == OrderTypeCredit ? x.Amount : 0m
-                })
-                .GroupBy(x => new { x.SubDistributorId, x.Year, x.Month })
-                .Select(g => new
-                {
-                    g.Key.SubDistributorId,
-                    g.Key.Year,
-                    g.Key.Month,
-                    Invoice = g.Sum(x => x.InvoiceAmount),
-                    Credit = g.Sum(x => x.CreditAmount)
-                })
-                .ToListAsync();
+            var amounts = await SalesAmountsQuery(db).ToListAsync();
 
             // Every SalesInvoice header, invoices and credit counted separately.
             var counts = await db.SalesInvoices
@@ -109,6 +89,28 @@ namespace STTproject.Features.Admin.Dashboard.Services
 
             return new SalesDashboardDto { SubDistributors = subds, Months = months };
         }
+
+        /// <summary>One row of <see cref="SalesAmountsQuery"/>: line amounts of one sub distributor's month.</summary>
+        internal sealed record SalesAmountRow(int SubDistributorId, int Year, int Month, decimal Invoice, decimal Credit);
+
+        /// <summary>
+        /// Invoice and credit line amounts per (sub distributor, year, month).
+        /// Written as an explicit join with OrderType and Amount in the grouped element, so EF produces a single
+        /// GROUP BY with SUM(CASE …). Reaching OrderType through the SalesInvoice navigation inside the sums made EF
+        /// emit two correlated subqueries per group that re-joined every invoice line (~10 s on 180k invoices).
+        /// SalesDashboardQueryShapeTests guards the shape.
+        /// </summary>
+        internal static IQueryable<SalesAmountRow> SalesAmountsQuery(EntrielContext db) =>
+            from line in db.SalesInvoiceItems.AsNoTracking()
+            join invoice in db.SalesInvoices.AsNoTracking() on line.SalesInvoiceId equals invoice.SalesInvoiceId
+            group new { line.Amount, invoice.OrderType }
+                by new { invoice.SubDistributorId, invoice.SalesInvoiceDate.Year, invoice.SalesInvoiceDate.Month } into g
+            select new SalesAmountRow(
+                g.Key.SubDistributorId,
+                g.Key.Year,
+                g.Key.Month,
+                g.Sum(x => x.OrderType == OrderTypeCredit ? 0m : x.Amount),
+                g.Sum(x => x.OrderType == OrderTypeCredit ? x.Amount : 0m));
 
         // =====================================================================
         // PENDING IMPORT ERRORS
