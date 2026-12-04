@@ -102,6 +102,47 @@
 }
 
 <script>
+    // Remember the last role picked on this browser, like a draft. Delegated on document because
+    // Blazor replaces the prerendered inputs when the page goes interactive. Read back by Login.razor.cs.
+    if (!window.__entrielRoleDraft) {
+        window.__entrielRoleDraft = true;
+        document.addEventListener('change', function (e) {
+            const t = e.target;
+            if (t && t.matches && t.matches('input[type="radio"][name="role"]') && (t.value === 'Admin' || t.value === 'Encoder')) {
+                document.cookie = 'entriel_login_role=' + t.value + '; path=/; max-age=31536000; SameSite=Lax'
+                    + (location.protocol === 'https:' ? '; Secure' : '');
+            }
+        });
+    }
+
+    // Show "Logging in…" on the button as soon as the form is sent, and block a second click.
+    // The form posts straight to /login (not through Blazor), so this has to happen in the browser.
+    // Delegated on document because Blazor replaces the prerendered form when the page goes interactive.
+    if (!window.__entrielLoginBusy) {
+        window.__entrielLoginBusy = true;
+        document.addEventListener('submit', function (e) {
+            const form = e.target;
+            if (!form || !form.matches || !form.matches('form[action="/login"]')) return;
+            const btn = form.querySelector('.login-btn');
+            if (!btn) return;
+            if (btn.dataset.busy === '1') { e.preventDefault(); return; }   // already sending
+            btn.dataset.busy = '1';
+            btn.dataset.idleHtml = btn.innerHTML;
+            btn.classList.add('is-busy');
+            btn.setAttribute('aria-busy', 'true');
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i><span>LOGGING IN…</span>';
+        });
+        // Coming back with the browser's Back button can restore the page as it was left: reset the button.
+        window.addEventListener('pageshow', function () {
+            document.querySelectorAll('.login-btn[data-busy="1"]').forEach(function (btn) {
+                btn.innerHTML = btn.dataset.idleHtml || btn.innerHTML;
+                btn.classList.remove('is-busy');
+                btn.removeAttribute('aria-busy');
+                delete btn.dataset.busy;
+            });
+        });
+    }
+
     function togglePasswordVisibility() {
         const input = document.getElementById('passwordInput');
         const icon = document.getElementById('toggleIcon');

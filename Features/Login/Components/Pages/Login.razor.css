@@ -377,6 +377,21 @@
         transform: translateY(-2px);
     }
 
+    /* While the login request is being sent (set by the page's script) */
+    .login-btn.is-busy,
+    .login-btn.is-busy:hover {
+        background: #0F0F11;
+        color: #E8D2AE;
+        transform: none;
+        cursor: progress;
+        opacity: 0.85;
+    }
+
+        /* ::deep because the spinner is inserted by script and has no scoped-CSS attribute */
+        .login-btn.is-busy ::deep i {
+            margin-right: 8px;
+        }
+
 /* =========================
    LINKS
 ========================= */

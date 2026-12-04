@@ -53,12 +53,32 @@ namespace STTproject.Features.Login.Components.Pages
         private bool RememberMe => string.Equals(RememberMeRaw, "true", StringComparison.OrdinalIgnoreCase)
             || string.Equals(RememberMeRaw, "1", StringComparison.OrdinalIgnoreCase);
 
-        private bool IsAdminSelected => string.Equals(SelectedRole, "Admin", StringComparison.OrdinalIgnoreCase);
+        // The last role picked on this browser, kept like a draft: the page's script writes this cookie
+        // whenever a role radio changes. It only holds "Admin" or "Encoder" and grants nothing; the
+        // /login handler still checks the role against the account. Read during the server pass and
+        // carried into the interactive render (where HttpContext isn't available) by [PersistentState].
+        private const string LastRoleCookie = "entriel_login_role";
+
+        [PersistentState]
+        public string? RememberedRole { get; set; }
+
+        // ?role= (coming back from a failed login) wins over the remembered role; default is Encoder.
+        private string? EffectiveRole => string.IsNullOrWhiteSpace(SelectedRole) ? RememberedRole : SelectedRole;
+
+        private bool IsAdminSelected => string.Equals(EffectiveRole, "Admin", StringComparison.OrdinalIgnoreCase);
 
         private bool IsEncoderSelected => !IsAdminSelected;
 
         protected override async Task OnInitializedAsync()
         {
+            if (HttpContext is not null)
+            {
+                var cookieRole = HttpContext.Request.Cookies[LastRoleCookie];
+                RememberedRole = string.Equals(cookieRole, "Admin", StringComparison.OrdinalIgnoreCase) ? "Admin"
+                    : string.Equals(cookieRole, "Encoder", StringComparison.OrdinalIgnoreCase) ? "Encoder"
+                    : null;
+            }
+
             // Only the server-side pass can read the auth cookie / redirect.
             if (HttpContext?.User.Identity?.IsAuthenticated != true)
                 return;
