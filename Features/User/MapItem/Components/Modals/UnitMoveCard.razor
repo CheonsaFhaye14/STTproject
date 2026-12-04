@@ -1,0 +1,256 @@
+@* One old unit in a move: where its lines go and, when the sizes differ, "Which was right on the invoices?".
+   Each answer shows its result, and one real invoice line is shown before / after. Styles: wwwroot/css/retire-dialog.css *@
+
+@{
+    var state = StateOf(To, Choice, Summary, Loading);
+    var differs = To is not null && !InvoiceLineTransferService.CompareSizes(From, To).Ok;
+    var picked = Choice ?? (differs && state == UnitState.Ready ? QuantityMode.KeepStock : (QuantityMode?)null);
+}
+<div class="rd-ucard @Css(state)">
+    <div class="rd-ucard-head">
+        @switch (state)
+        {
+            case UnitState.Ready: <span class="rd-chip ok">✓ Ready</span> break;
+            case UnitState.Need: <span class="rd-chip warn">⚠ Needs your answer</span> break;
+            case UnitState.Pick: <span class="rd-chip warn">⚠ Pick a unit</span> break;
+            case UnitState.Blocked: <span class="rd-chip bad">✕ Can't move like this</span> break;
+            default: <span class="rd-chip gray">Checking…</span> break;
+        }
+        <b>@From.UomName · @Plural(From.Lines, "line")</b>
+        @if (To is not null)
+        {
+            <span class="rd-muted">@(differs ? $"the new {To.UomName} is {(Bigger ? "bigger" : "smaller")}" : "same size")</span>
+        }
+        @if (OnCollapse.HasDelegate && state == UnitState.Ready)
+        {
+            <button type="button" class="rd-link rd-ucard-hide" @onclick="OnCollapse">Hide</button>
+        }
+    </div>
+
+    @if (To is null)
+    {
+        <div class="rd-small">The new item has no unit like <b>@From.UomName (@Size(From))</b>. Where should these lines go?</div>
+        @TargetSelect
+    }
+    else
+    {
+        <div class="rd-sizes">
+            <div class="rd-size">
+                <small>Old @From.UomName</small>
+                <b>@Size(From)</b>
+                <small>@Price(From)</small>
+            </div>
+            <div class="rd-size-vs"><i class="ti ti-arrow-right" aria-hidden="true"></i></div>
+            <div class="rd-size">
+                <small>New unit</small>
+                @TargetSelect
+            </div>
+        </div>
+
+        @if (differs)
+        {
+            var notWhole = Summary?.NotWholeLines ?? 0;
+            var stockOk = Summary is not null && notWhole == 0;
+            <div class="rd-q">What should stay the same on the invoices?</div>
+            <div class="rd-answers">
+                <button type="button" class="@(picked == QuantityMode.KeepStock ? "on" : null)" @onclick="() => ChooseAsync(QuantityMode.KeepStock)">
+                    <b>
+                        Keep the stock (@Size(From) each)
+                        @if (stockOk)
+                        {
+                            <em class="rd-badge">Recommended</em>
+                        }
+                    </b>
+                    <small>Converts the quantity by size. Use when both conversions are right.</small>
+                    @if (notWhole > 0)
+                    {
+                        <span class="rd-res bad">✕ @notWhole of @Plural(From.Lines, "line") wouldn't be a whole number of @To.UomName</span>
+                    }
+                    else
+                    {
+                        <span class="rd-res @(stockOk ? "ok" : null)">@(stockOk ? "✓ " : "")@StockRule</span>
+                    }
+                </button>
+                <button type="button" class="@(picked == QuantityMode.KeepEntered ? "on" : null)" @onclick="() => ChooseAsync(QuantityMode.KeepEntered)">
+                    <b>Keep the quantity (1 @From.UomName → 1 @To.UomName)</b>
+                    <small>Same numbers, re-priced. Use when the old @From.UomName conversion was wrong.</small>
+                    <span class="rd-res warn">1 @To.UomName = @Size(To)@EnteredPrice</span>
+                    @if (SizeFactor is decimal f && f >= 2m)
+                    {
+                        <span class="rd-res bad">⚠ The new unit is @InvoiceLineTransferService.FormatRatio(f)× @(Bigger ? "bigger" : "smaller"). Make sure it's the right unit.</span>
+                    }
+                </button>
+            </div>
+            @if (state == UnitState.Blocked && notWhole > 0 && Choice == QuantityMode.KeepStock)
+            {
+                <div class="rd-small rd-red">These lines would have part of a @To.UomName. Choose the other answer, another unit, or <b>Deactivate instead</b>.</div>
+            }
+        }
+
+        @if (state == UnitState.Blocked && Blocked.Any(b => !b.IsSizeBlock))
+        {
+            <div class="rd-small rd-red">@Plural(Blocked.Count(b => !b.IsSizeBlock), "line") can't be priced in @To.UomName on their invoice date. Pick another unit, or add the price first.</div>
+        }
+
+        @if (Summary?.Example is { } ex)
+        {
+            <table class="rd-line">
+                <caption>Example: invoice @ex.InvoiceCode · @ex.InvoiceDate.ToString("MMM d, yyyy")</caption>
+                <thead><tr><th></th><th>Quantity</th><th>Stock</th><th class="num">Amount</th><th></th></tr></thead>
+                <tbody>
+                    <tr class="before"><td>Now</td><td>@ex.Quantity @From.UomName</td><td>@(From.StockFor(ex.Quantity) ?? "—")</td><td class="num">₱@ex.Amount.ToString("N2")</td><td></td></tr>
+                    @if (state == UnitState.Need)
+                    {
+                        <tr class="after"><td>After</td><td colspan="4" class="rd-muted">Answer the question above</td></tr>
+                    }
+                    else if (ex.NewQuantity is int nq)
+                    {
+                        var d = (ex.NewAmount ?? 0m) - ex.Amount;
+                        <tr class="after">
+                            <td>After</td><td>@nq @To.UomName</td><td>@(To.StockFor(nq) ?? "—")</td>
+                            <td class="num">₱@((ex.NewAmount ?? 0m).ToString("N2"))</td>
+                            <td>@if (d == 0m) {<span class="rd-chip ok">same</span>} else {<span class="rd-chip warn">@Signed(d)</span>}</td>
+                        </tr>
+                    }
+                    else if (ex.WouldBe is decimal wb)
+                    {
+                        <tr class="after bad"><td>After</td><td>@InvoiceLineTransferService.FormatRatio(wb) @To.UomName</td><td>@(From.StockFor(ex.Quantity) ?? "—")</td><td class="num">—</td><td>not a whole number</td></tr>
+                    }
+                    else
+                    {
+                        <tr class="after bad"><td>After</td><td colspan="4">@ex.Reason</td></tr>
+                    }
+                </tbody>
+            </table>
+        }
+
+        @if (state == UnitState.Blocked && Blocked.Count > 1)
+        {
+            <details class="rd-blocked-list">
+                <summary>All @Blocked.Count lines that can't move</summary>
+                <ul>
+                    @foreach (var b in Blocked.Take(50))
+                    {
+                        <li>
+                            <b>@b.InvoiceCode</b> <small>@b.InvoiceDate.ToString("MMM d, yyyy")</small>
+                            @if (b.IsSizeBlock)
+                            {
+                                <span>@b.Quantity @b.FromUom → @InvoiceLineTransferService.FormatRatio(b.WouldBe!.Value) @b.ToUom</span>
+                            }
+                            else
+                            {
+                                <span>@b.Quantity @b.FromUom · @b.Reason</span>
+                            }
+                        </li>
+                    }
+                    @if (Blocked.Count > 50)
+                    {
+                        <li><small>and @(Blocked.Count - 50) more…</small></li>
+                    }
+                </ul>
+            </details>
+        }
+    }
+</div>
+
+@code {
+    public enum UnitState { Checking, Pick, Need, Blocked, Ready }
+    /// <summary>A unit's standing, for the banner and the totals bar.</summary>
+    public sealed record Status(string Name, int Lines, UnitState State);
+
+    [Parameter, EditorRequired] public TransferUomInfo From { get; set; } = default!;
+    [Parameter] public IReadOnlyList<TransferUomInfo> Targets { get; set; } = Array.Empty<TransferUomInfo>();
+    [Parameter] public int? ToId { get; set; }
+    [Parameter] public EventCallback<int?> ToIdChanged { get; set; }
+    /// <summary>The user's answer; null = not asked yet (keep the stock if that works).</summary>
+    [Parameter] public QuantityMode? Choice { get; set; }
+    [Parameter] public EventCallback<QuantityMode> ChoiceChanged { get; set; }
+    /// <summary>This unit's part of the preview.</summary>
+    [Parameter] public TransferMoveSummary? Summary { get; set; }
+    [Parameter] public IReadOnlyList<TransferBlockedLine> Blocked { get; set; } = Array.Empty<TransferBlockedLine>();
+    [Parameter] public bool Loading { get; set; }
+    /// <summary>Offered on a ready card the user opened, to fold it back.</summary>
+    [Parameter] public EventCallback OnCollapse { get; set; }
+
+    private TransferUomInfo? To => Targets.FirstOrDefault(t => t.ItemsUomId == ToId);
+
+    /// <summary>Where a unit stands. The preview decides, so it's "Checking" until the preview for this target is in.</summary>
+    public static UnitState StateOf(TransferUomInfo? to, QuantityMode? choice, TransferMoveSummary? s, bool loading = false)
+    {
+        if (to is null) return UnitState.Pick;
+        if (s is null || s.ToItemsUomId != to.ItemsUomId || (loading && s.Mode != (choice ?? QuantityMode.KeepStock)))
+            return UnitState.Checking;
+        if (s.Blocked == 0) return UnitState.Ready;
+        // Not answered yet and keeping the stock doesn't work: ask, rather than call it an error.
+        return choice is null && s.NotWholeLines > 0 && s.SizeBlocked == s.Blocked ? UnitState.Need : UnitState.Blocked;
+    }
+
+    /// <summary>For the folded "ready" list: "no change", "1 Case → 16 PC", "1 Case → 1 Case, re-priced".</summary>
+    public static string ReadyText(TransferUomInfo from, TransferUomInfo to, TransferMoveSummary? s)
+    {
+        if (InvoiceLineTransferService.CompareSizes(from, to).Ok)
+            return s is null || s.AmountAfter == s.AmountBefore ? "same size, no change" : "same size, re-priced";
+        if (s?.Mode == QuantityMode.KeepEntered) return $"1 {from.UomName} → 1 {to.UomName}, re-priced";
+        return Rule(from, to);
+    }
+
+    private static string Rule(TransferUomInfo from, TransferUomInfo to)
+    {
+        var x = InvoiceLineTransferService.ExactQuantity(1, from.Conversion, to.Conversion);
+        if (x is not decimal r || r <= 0) return "size unknown";
+        return r >= 1m
+            ? $"1 {from.UomName} → {InvoiceLineTransferService.FormatRatio(r)} {to.UomName}"
+            : $"{InvoiceLineTransferService.FormatRatio(1m / r)} {from.UomName} → 1 {to.UomName}";
+    }
+
+    private string StockRule => To is null ? "" : Rule(From, To);
+
+    /// <summary>How many times bigger (or smaller) the new unit is: 96 for PC → Case of 96. Null without conversions.</summary>
+    private decimal? SizeFactor
+    {
+        get
+        {
+            var a = InvoiceLineTransferService.Snap(From.Conversion);
+            var b = InvoiceLineTransferService.Snap(To?.Conversion);
+            if (a is not > 0 || b is not > 0) return null;
+            return Math.Round(Math.Max(a.Value, b.Value) / Math.Min(a.Value, b.Value), 4);
+        }
+    }
+    private bool Bigger => To is not null && (InvoiceLineTransferService.Snap(To.Conversion) ?? 0) > (InvoiceLineTransferService.Snap(From.Conversion) ?? 0);
+
+    private string EnteredPrice
+    {
+        get
+        {
+            if (To?.Price is not decimal b) return "";
+            if (From.Price is not decimal a || a == b) return $" · ₱{b:N2}";
+            return $" · ₱{b:N2} ({Signed(b - a)})";
+        }
+    }
+
+    private static string Size(TransferUomInfo u) => u.StockFor(1) ?? u.SizeText;
+    private static string Price(TransferUomInfo u) => u.Price is decimal p ? $"₱{p:N2} today" : "no price today";
+    private static string Plural(int n, string word) => $"{n} {word}{(n == 1 ? "" : "s")}";
+    private static string Signed(decimal d) => $"{(d > 0 ? "+" : "−")}₱{Math.Abs(d):N2}";
+
+    private static string Css(UnitState s) => s switch
+    {
+        UnitState.Ready => "ok",
+        UnitState.Blocked => "bad",
+        UnitState.Checking => "checking",
+        _ => "warn"
+    };
+
+    private RenderFragment TargetSelect => @<select class="rd-select" value="@(ToId?.ToString() ?? "")" @onchange="OnTargetChangedAsync">
+        <option value="">Choose a unit…</option>
+        @foreach (var t in Targets)
+        {
+            <option value="@t.ItemsUomId">@t.OptionText@(t.ItemsUomId < 0 ? " · new, saved on Update" : "")</option>
+        }
+    </select>;
+
+    private Task OnTargetChangedAsync(ChangeEventArgs e) =>
+        ToIdChanged.InvokeAsync(int.TryParse(e.Value?.ToString(), out var id) ? id : null);
+
+    private Task ChooseAsync(QuantityMode mode) => ChoiceChanged.InvokeAsync(mode);
+}

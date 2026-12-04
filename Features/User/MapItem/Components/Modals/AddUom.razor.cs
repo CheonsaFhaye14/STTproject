@@ -39,6 +39,10 @@ public partial class AddUom : IDisposable
     [Parameter] public string? ReferenceNote { get; set; }
     /// <summary>A unit name to have ready in the Unit of Measure field when the window opens (for example from an import error).</summary>
     [Parameter] public string? SuggestedUomName { get; set; }
+    /// <summary>The saved item being edited (null for a new item, which no invoice can use yet).</summary>
+    [Parameter] public int? SubdItemId { get; set; }
+    /// <summary>A unit's invoice lines were moved to another unit and the unit was deleted (its name).</summary>
+    [Parameter] public EventCallback<string> OnUomRetired { get; set; }
 
     [Inject] private UomPriceHistoryService PriceHistoryService { get; set; } = default!;
 
@@ -476,6 +480,8 @@ public partial class AddUom : IDisposable
         workingUomEntries[uomName] = new UomEntry
         {
             ItemsUomId = prior?.ItemsUomId,
+            PendingMoveTo = prior?.PendingMoveTo,
+            PendingMoveKeepsQuantity = prior?.PendingMoveKeepsQuantity ?? false,
             Conversion = conversion,
             ConversionBasedOn = IsStockName(uomName) ? null : UnitText(ConversionBasisName),
             IsActive = true
@@ -851,6 +857,7 @@ public partial class AddUom : IDisposable
 
         workingUomEntries.Remove(oldName);
         workingUomEntries[newName] = entry;
+        RetargetPendingMoves(oldName, newName);
 
         foreach (var other in workingUomEntries.Values)
             if (string.Equals(other.ConversionBasedOn, oldName, StringComparison.OrdinalIgnoreCase))
@@ -891,17 +898,113 @@ public partial class AddUom : IDisposable
 
         if (IsUomInUse(uomName))
         {
-            entry.IsActive = false;
-            entry.IsStockUom = false;
+            // Saved invoices use it: let the user move them to another unit (then delete) or deactivate it.
+            if (CanRetire(uomName))
+            {
+                retireUomName = uomName;
+                await InvokeAsync(StateHasChanged);
+                return;
+            }
+
+            DeactivateEntry(entry);
         }
         else
         {
             workingUomEntries.Remove(uomName);
+            RetargetPendingMoves(uomName, null);
         }
 
         RefreshStockFlags();
         RefreshFinalErrors();
         await PersistDraftAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // ── Retire a unit that invoices use (RetireUomDialog) ─────────────────
+
+    private string? retireUomName;
+
+    /// <summary>The unit is saved and invoices use it, so its lines can be moved to another unit.</summary>
+    private bool CanRetire(string uomName) =>
+        SubdItemId is > 0 && IsUomInUse(uomName)
+        && workingUomEntries.TryGetValue(uomName, out var e) && e.ItemsUomId.HasValue;
+
+    private static void DeactivateEntry(UomEntry entry)
+    {
+        entry.IsActive = false;
+        entry.IsStockUom = false;
+    }
+
+    private void OpenRetire(string uomName) => retireUomName = uomName;
+
+    private void CloseRetire() => retireUomName = null;
+
+    /// <summary>Units added here but not saved yet: the move dialog offers them, and the move then runs on Update.</summary>
+    private IReadOnlyList<RetireUomDialog.NewUnit> NewUnitsForRetire => workingUomEntries
+        .Where(kv => kv.Value.ItemsUomId is null && kv.Value.IsActive && kv.Value.Conversion is > 0)
+        .Select(kv => new RetireUomDialog.NewUnit(kv.Key, kv.Value.Conversion))
+        .ToList();
+
+    /// <summary>A move onto a new unit was confirmed: remember it on the old unit; the page runs it after Update saves.</summary>
+    private async Task RetireQueuedAsync((string To, QuantityMode Mode) move)
+    {
+        var name = retireUomName;
+        retireUomName = null;
+        if (name is null || !workingUomEntries.TryGetValue(name, out var entry)) return;
+
+        entry.PendingMoveTo = move.To;
+        entry.PendingMoveKeepsQuantity = move.Mode == QuantityMode.KeepEntered;
+        RefreshFinalErrors();
+        await PersistDraftAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task UndoPendingMoveAsync(string uomName)
+    {
+        if (!workingUomEntries.TryGetValue(uomName, out var entry)) return;
+        entry.PendingMoveTo = null;
+        entry.PendingMoveKeepsQuantity = false;
+        await PersistDraftAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>A unit that queued moves point to was renamed (follow it) or removed (drop those moves).</summary>
+    private void RetargetPendingMoves(string oldName, string? newName)
+    {
+        foreach (var e in workingUomEntries.Values)
+        {
+            if (!string.Equals(e.PendingMoveTo, oldName, StringComparison.OrdinalIgnoreCase)) continue;
+            e.PendingMoveTo = newName;
+            if (newName is null) e.PendingMoveKeepsQuantity = false;
+        }
+    }
+
+    /// <summary>"Deactivate and keep the invoices": the same as before (saved with the other changes).</summary>
+    private async Task RetireDeactivateAsync()
+    {
+        var name = retireUomName;
+        retireUomName = null;
+        if (name is null || !workingUomEntries.TryGetValue(name, out var entry)) return;
+
+        DeactivateEntry(entry);
+        RefreshStockFlags();
+        RefreshFinalErrors();
+        await PersistDraftAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>The unit's lines were moved and the unit deleted in the database: drop it here and on the page.</summary>
+    private async Task RetireMovedAsync(string uomName)
+    {
+        retireUomName = null;
+        workingUomEntries.Remove(uomName);
+        InUseUomNames.Remove(uomName);
+        if (string.Equals(editingName, uomName, StringComparison.OrdinalIgnoreCase)) editingName = null;
+
+        RefreshStockFlags();
+        RefreshFinalErrors();
+        await PersistDraftAsync();
+        await OnUomRetired.InvokeAsync(uomName);
         await InvokeAsync(StateHasChanged);
     }
 
@@ -1038,7 +1141,7 @@ public partial class AddUom : IDisposable
     [JSInvokable]
     public Task SaveAllFromKeyboard() => InvokeAsync(async () =>
     {
-        if (showClearDraftConfirmModal || showReactivateConflictModal || editingName is not null) return;
+        if (showClearDraftConfirmModal || showReactivateConflictModal || retireUomName is not null || editingName is not null) return;
         await AddAsync();
         StateHasChanged();
     });
@@ -1049,6 +1152,7 @@ public partial class AddUom : IDisposable
     {
         if (showClearDraftConfirmModal) { CancelClearDraftConfirm(); StateHasChanged(); return; }
         if (showReactivateConflictModal) { DismissReactivateConflictModal(); StateHasChanged(); return; }
+        if (retireUomName is not null) { CloseRetire(); StateHasChanged(); return; }
         await CancelAsync();
     });
 
@@ -1232,6 +1336,8 @@ public partial class AddUom : IDisposable
             workingUomEntries[entry.Key.Trim()] = new UomEntry
             {
                 ItemsUomId = entry.Value.ItemsUomId,
+                PendingMoveTo = entry.Value.PendingMoveTo,
+                PendingMoveKeepsQuantity = entry.Value.PendingMoveKeepsQuantity,
                 Conversion = entry.Value.Conversion,
                 ConversionBasedOn = entry.Value.ConversionBasedOn,
                 IsActive = entry.Value.IsActive,

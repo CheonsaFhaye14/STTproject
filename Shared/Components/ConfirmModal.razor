@@ -23,7 +23,7 @@
                 </div>
                 @if (ShowCloseButton)
                 {
-                    <button type="button" class="modal-close-btn" @onclick="OnCloseClick" aria-label="Close">
+                    <button type="button" class="modal-close-btn" @onclick="OnCloseClick" aria-label="Close" disabled="@Busy">
                         <i class="fas fa-xmark" aria-hidden="true"></i>
                     </button>
                 }
@@ -48,8 +48,8 @@
                 }
                 else
                 {
-                    <button class="btn-secondary" @onclick="OnNo">@NoLabel</button>
-                    <button class="btn-primary" @ref="YesButtonRef" @onclick="OnYes">
+                    <button class="btn-secondary" @onclick="OnNo" disabled="@Busy">@NoLabel</button>
+                    <button class="btn-primary" @ref="YesButtonRef" @onclick="OnYes" disabled="@Busy">
                         <i class="fas fa-circle-check" aria-hidden="true"></i>
                         <span>@YesLabel</span>
                     </button>
@@ -116,9 +116,13 @@
     [Parameter]
     public bool CloseOnOverlayClick { get; set; } = true;
 
+    /// <summary>The action is running: the buttons are disabled and the modal can't be closed.</summary>
+    [Parameter]
+    public bool Busy { get; set; }
+
     private Task OnOverlayClick()
     {
-        if (CloseOnOverlayClick && !ShowError)
+        if (CloseOnOverlayClick && !ShowError && !Busy)
         {
             return OnNo.InvokeAsync();
         }
@@ -127,6 +131,7 @@
 
     private Task OnCloseClick()
     {
+        if (Busy) return Task.CompletedTask;
         if (OnClose.HasValue && OnClose.Value.HasDelegate)
         {
             return OnClose.Value.InvokeAsync();

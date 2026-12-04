@@ -48,6 +48,9 @@ public sealed record UomPriceInfo(
     }
 }
 
+/// <summary>A unit that isn't saved yet, priced as if it were (to preview moving invoice lines onto it). Use a negative id.</summary>
+public sealed record VirtualUom(int ItemsUomId, int SubdItemId, string UomName, decimal ConversionToBase);
+
 public static class InvoicePricing
 {
     /// <summary>
@@ -68,7 +71,8 @@ public static class InvoicePricing
         int subDistributorId,
         DateOnly invoiceDate,
         IEnumerable<int>? subdItemIds,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        IReadOnlyList<VirtualUom>? extraUoms = null)
     {
         var priceListType = await context.SubDistributors.AsNoTracking()
             .Where(s => s.SubDistributorId == subDistributorId)
@@ -174,7 +178,10 @@ public static class InvoicePricing
                 }
             }
 
-            foreach (var u in item.Uoms)
+            var uoms = item.Uoms.Select(u => (u.ItemsUomId, u.UomName, u.ConversionToBase, u.IsActive))
+                .Concat((extraUoms ?? Array.Empty<VirtualUom>()).Where(v => v.SubdItemId == item.SubdItemId)
+                    .Select(v => (v.ItemsUomId, v.UomName, ConversionToBase: (decimal?)v.ConversionToBase, IsActive: true)));
+            foreach (var u in uoms)
             {
                 var conv = u.ConversionToBase ?? 0m;
 

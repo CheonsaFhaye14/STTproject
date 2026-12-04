@@ -14,6 +14,7 @@
 @inject STTproject.Features.User.MapItem.Services.DownloadTemplateService downloadTemplateService
 @inject STTproject.Features.User.MapItem.Services.ImportMapItemService importMapItemService
 @inject STTproject.Features.User.MapItem.Services.MapItemDraftService draftService
+@inject STTproject.Features.User.MapItem.Services.InvoiceLineTransferService transferService
 
 @using STTproject.Shared.Components.Buttons
 
@@ -93,7 +94,8 @@
                            SelectedCompanyItemIdForFilterChanged="@(value => selectedCompanyItemIdForFilter = value)"
                            OnCompanyItemRowClicked="OnCompanyItemRowClicked" OnClearCompanyItemFilter="ClearCompanyItemFilterAsync" />
         <SubdItemTable IsSubDistributorSelected="@IsSubDistributorSelected" CompanyItems="@companyItems"
-                       CompanyItemsWithStockUom="@companyItemsWithStockUom" SubdItems="@filteredSubDistributorItems"
+                       CompanyItemsWithStockUom="@companyItemsWithStockUom" SubdItems="@tableSubdItems"
+                       OnReactivateItem="ReactivateItemAsync"
                        SelectedCompanyItemIdForFilter="@selectedCompanyItemIdForFilter"
                        SelectedCompanyItemIdForFilterChanged="@(value => selectedCompanyItemIdForFilter = value)"
                        OnEditItem="BeginEditItem" OnDeleteItem="DeleteItemAsync"
@@ -126,6 +128,18 @@
                       OnNo="CancelClearConfirm" />
     }
 
+    @if (retireItemId is int retireId)
+    {
+        <RetireItemDialog Show="true" SubdItemId="retireId" Item="retireItemRow" OnDone="HandleItemRetiredAsync"
+                          OnClose="@(() => { retireItemId = null; retireItemRow = null; })" />
+    }
+
+    @if (retireDoneMessage is not null)
+    {
+        <ConfirmModal Show="true" Title="Done" Message="@retireDoneMessage" ShowError="true"
+                      OnErrorConfirm="@(() => retireDoneMessage = null)" />
+    }
+
     <ConfirmModal Show="showErrorModal" Title="Error" ErrorMessage="@itemActionErrorMessage" ShowError="true"
                   OnErrorConfirm="CloseErrorModal" />
 
@@ -137,7 +151,7 @@
             CompanyItemId="@selectedCompanyItemId" CompanyStockUomName="@modalStockUomName" UomMatcher="@uomMatcher"
             SubDistributorId="@selectedSubdId" ApplicableStockPrice="@modalApplicableStockPrice"
             PriceListLabel="@modalPriceListLabel" ReferenceNote="@modalReferenceNote"
-            SuggestedUomName="@suggestedUomName" />
+            SuggestedUomName="@suggestedUomName" SubdItemId="@editingSubdItemId" OnUomRetired="HandleUomRetiredAsync" />
 
     <ImportMapItems Show="showImportMapItemModal" OnClose="@(() => showImportMapItemModal = false)"
                     OnImportCompleted="HandleImportMapItemCompletedAsync" />

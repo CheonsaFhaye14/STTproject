@@ -1,0 +1,17 @@
+@* "Are you sure?" before a retire / move / deactivate: the app's ConfirmModal, with the details as its content. *@
+
+<ConfirmModal Show="true" Title="@Title" IconClass="@Icon" YesLabel="@(Busy ? BusyText : ConfirmText)" NoLabel="Go back"
+              Busy="Busy" OnYes="OnConfirm" OnNo="OnBack">
+    <div class="rd-confirm-body">@ChildContent</div>
+</ConfirmModal>
+
+@code {
+    [Parameter] public string Title { get; set; } = "Are you sure?";
+    [Parameter] public string Icon { get; set; } = "ti ti-alert-triangle";
+    [Parameter] public string ConfirmText { get; set; } = "Yes";
+    [Parameter] public string BusyText { get; set; } = "Working…";
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public EventCallback OnBack { get; set; }
+    [Parameter] public EventCallback OnConfirm { get; set; }
+}

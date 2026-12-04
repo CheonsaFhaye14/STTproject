@@ -32,6 +32,8 @@ public partial class SubdItemTable
     [Parameter] public EventCallback OnClearCompanyItemFilter { get; set; }
     [Parameter] public EventCallback<int> OnMapCompanyItemRequested { get; set; }
     [Parameter] public HashSet<int> CompanyItemsWithStockUom { get; set; } = new();
+    /// <summary>Reactivates a deactivated item (listed under "Inactive items").</summary>
+    [Parameter] public EventCallback<MapSubDistributorItemRow> OnReactivateItem { get; set; }
 
     private bool CompanyRequiresStockUom(MapSubDistributorItemRow item) =>
         CompanyItemsWithStockUom.Contains(item.CompanyItemId) || !string.IsNullOrWhiteSpace(item.CompanyStockUomName);
@@ -72,19 +74,24 @@ public partial class SubdItemTable
     private bool IsFreeItem(MapSubDistributorItemRow item) => !CompanyRequiresStockUom(item);
 
     // ── Quick "check" filter: rows an admin may need to fix ──
-    private enum CheckFilter { All, NoConversion, NoPrice, Free }
+    // Inactive: deactivated items, kept because invoices use them. Every other choice lists active items only.
+    private enum CheckFilter { All, NoConversion, NoPrice, Free, InactiveUom, Inactive }
     private CheckFilter ActiveCheck { get; set; } = CheckFilter.All;
 
     // Counts follow the search (and the page's subd / company item filter), not the check filter itself.
-    private int noConversionCount, noPriceCount, freeCount;
+    private int noConversionCount, noPriceCount, freeCount, inactiveUomCount, inactiveCount;
 
     private bool MatchesCheck(MapSubDistributorItemRow item) => ActiveCheck switch
     {
-        CheckFilter.NoConversion => HasMissingConversion(item),
-        CheckFilter.NoPrice => HasMissingPrice(item),
-        CheckFilter.Free => IsFreeItem(item),
-        _ => true
+        CheckFilter.Inactive => !item.IsActive,
+        CheckFilter.NoConversion => item.IsActive && HasMissingConversion(item),
+        CheckFilter.NoPrice => item.IsActive && HasMissingPrice(item),
+        CheckFilter.Free => item.IsActive && IsFreeItem(item),
+        CheckFilter.InactiveUom => item.IsActive && item.InactiveUomNames.Count > 0,
+        _ => item.IsActive
     };
+
+    private bool ShowCheckOption(CheckFilter check, int count) => count > 0 || ActiveCheck == check;
 
     private void SetCheck(CheckFilter check)
     {
@@ -143,9 +150,12 @@ public partial class SubdItemTable
     {
         var searched = SubdItems.Where(MatchesSearch).ToList();
 
-        noConversionCount = searched.Count(HasMissingConversion);
-        noPriceCount = searched.Count(HasMissingPrice);
-        freeCount = searched.Count(IsFreeItem);
+        // The fix-up counts are over active items; inactive ones only count under "Inactive items".
+        inactiveCount = searched.Count(i => !i.IsActive);
+        noConversionCount = searched.Count(i => i.IsActive && HasMissingConversion(i));
+        noPriceCount = searched.Count(i => i.IsActive && HasMissingPrice(i));
+        freeCount = searched.Count(i => i.IsActive && IsFreeItem(i));
+        inactiveUomCount = searched.Count(i => i.IsActive && i.InactiveUomNames.Count > 0);
 
         _filteredSubdItems = ApplySort(searched.Where(MatchesCheck)).ToList();
     }

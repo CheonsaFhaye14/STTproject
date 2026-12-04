@@ -1,0 +1,54 @@
+@* Last check before moving invoice lines: where they go, how totals change, what gets deleted. Styles: wwwroot/css/retire-dialog.css *@
+
+<RetireConfirm Title="@(Queued ? "Move these lines on Update?" : "Move these invoice lines?")" Icon="ti ti-arrow-right"
+               ConfirmText="@ConfirmText" BusyText="Moving…" Busy="Busy" OnBack="OnBack" OnConfirm="OnConfirm">
+    <dl class="rd-confirm-facts">
+        <dt>Lines</dt>
+        <dd>@Plural(Preview.Lines, "line") in @Plural(Preview.Invoices, "invoice")</dd>
+        <dt>Move to</dt>
+        <dd>@Target</dd>
+        <dt>Totals</dt>
+        <dd>
+            @if (Preview.AmountAfter == Preview.AmountBefore)
+            {
+                <span>Stay the same (₱@Preview.AmountBefore.ToString("N2"))</span>
+            }
+            else
+            {
+                <span>₱@Preview.AmountBefore.ToString("N2") → <b>₱@Preview.AmountAfter.ToString("N2")</b></span>
+                <span class="rd-up">@Signed(Preview.AmountAfter - Preview.AmountBefore)</span>
+                <ul>
+                    @foreach (var m in Preview.Moves.Where(m => m.AmountAfter != m.AmountBefore))
+                    {
+                        <li>@m.FromUom → @m.ToUom: @Signed(m.AmountAfter - m.AmountBefore)</li>
+                    }
+                </ul>
+            }
+        </dd>
+        <dt>Then</dt>
+        <dd><b>@Deleted</b> is deleted.</dd>
+    </dl>
+    @if (Queued)
+    {
+        <div class="rd-note-warn"><i class="ti ti-clock" aria-hidden="true"></i><span>Nothing changes yet. When you press <b>Update</b> on the item, the new unit is saved, every line is checked again and moved, then @Deleted is deleted.</span></div>
+    }
+    else
+    {
+        <small class="rd-muted">This can't be undone. Each line is priced on its own invoice date.</small>
+    }
+</RetireConfirm>
+
+@code {
+    [Parameter, EditorRequired] public TransferPreview Preview { get; set; } = default!;
+    [Parameter] public string Target { get; set; } = string.Empty;
+    [Parameter] public string Deleted { get; set; } = string.Empty;
+    /// <summary>The target isn't saved yet: the move is queued for the item's Update.</summary>
+    [Parameter] public bool Queued { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback OnBack { get; set; }
+    [Parameter] public EventCallback OnConfirm { get; set; }
+
+    private string ConfirmText => Queued ? "Move on Update" : $"Move {Plural(Preview.Lines, "line")} & delete";
+    private static string Plural(int n, string word) => $"{n} {word}{(n == 1 ? "" : "s")}";
+    private static string Signed(decimal d) => $"{(d > 0 ? "+" : "−")}₱{Math.Abs(d):N2}";
+}

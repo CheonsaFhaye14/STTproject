@@ -277,8 +277,7 @@ namespace STTproject.Features.User.MapItem.Components.Pages
         {
             None,
             Add,
-            Update,
-            Delete
+            Update
         }
 
         private bool IsSubDistributorSelected => selectedSubdId != 0;
@@ -882,6 +881,16 @@ namespace STTproject.Features.User.MapItem.Components.Pages
                     includeAllSubDistributors: IsAdminMode)
                 : new List<MapSubDistributorItemRow>();
 
+            // Always loaded: the item table lists them under "Inactive items" and shows their count.
+            inactiveSubDistributorItems = shouldLoadSubDistributorItems
+                ? await mapItemService.GetMapSubDistributorItemsAsync(
+                    userContext.UserId.Value,
+                    selectedSubdId,
+                    selectedPrincipal,
+                    includeAllSubDistributors: IsAdminMode,
+                    inactiveOnly: true)
+                : new List<MapSubDistributorItemRow>();
+
             companyItemsAll = companyRows
                 .GroupBy(x => new { x.CompanyItemId, x.CompanyItemCode, x.Description, x.PPG })
                 .Select(group => new MapCompanyItemViewRow
@@ -949,6 +958,11 @@ namespace STTproject.Features.User.MapItem.Components.Pages
             {
                 filteredSubDistributorItems = subDistributorItems;
             }
+
+            tableSubdItems = filteredSubDistributorItems
+                .Concat(inactiveSubDistributorItems.Where(item =>
+                    !selectedCompanyItemIdForFilter.HasValue || item.CompanyItemId == selectedCompanyItemIdForFilter.Value))
+                .ToList();
         }
 
         private Task ValidateFormAsync()
@@ -1312,9 +1326,23 @@ namespace STTproject.Features.User.MapItem.Components.Pages
                             return;
                         }
 
+                        // Moves queued in the units window onto units that only now exist.
+                        var moved = await RunPendingUomMovesAsync(editingSubdItemId ?? 0, uomEntries);
+
                         ResetItemForm();
                         await _LoadMapTablesAsyncInternal();
                         await ClearDraftAsync();
+
+                        if (moved.Errors.Count > 0)
+                        {
+                            itemActionErrorMessage = "The item was saved, but some invoice lines weren't moved:\n"
+                                + string.Join("\n", moved.Errors.Concat(moved.Done));
+                            showErrorModal = true;
+                        }
+                        else if (moved.Done.Count > 0)
+                        {
+                            retireDoneMessage = "The item was saved. " + string.Join(" ", moved.Done);
+                        }
                     }
                     else if (!string.IsNullOrWhiteSpace(updateResult.ErrorMessage))
                     {
@@ -1419,14 +1447,80 @@ namespace STTproject.Features.User.MapItem.Components.Pages
             await PersistDraftAsync();
         }
 
-        private void DeleteItemAsync(MapSubDistributorItemRow item)
+        // ── Retiring an item / unit that saved invoices use ──────────────
+
+        private int? retireItemId;
+        private MapSubDistributorItemRow? retireItemRow;
+        private string? retireDoneMessage;
+        private List<MapSubDistributorItemRow> inactiveSubDistributorItems = new();
+        /// <summary>What the item table shows: the filtered active items, then (when shown) the inactive ones.</summary>
+        private List<MapSubDistributorItemRow> tableSubdItems = new();
+
+        /// <summary>
+        /// Runs the moves queued on units (their lines go to a unit that was new until this save), each all or nothing.
+        /// A move that can't run leaves its unit as it was and says why.
+        /// </summary>
+        private async Task<(List<string> Done, List<string> Errors)> RunPendingUomMovesAsync(
+            int subdItemId, Dictionary<string, UomEntry> entries)
         {
-            pendingItem = item;
-            modalTitle = "Delete Item";
-            modalMessage = $"Are you sure you want to delete '{item.SubItemCode}'? This action cannot be undone.";
-            pendingConfirmAction = ConfirmActionKind.Delete;
-            itemActionErrorMessage = null;
-            showConfirmModal = true;
+            var done = new List<string>();
+            var errors = new List<string>();
+            if (subdItemId <= 0) return (done, errors);
+
+            foreach (var (name, e) in entries.Where(kv => kv.Value.ItemsUomId is int && !string.IsNullOrWhiteSpace(kv.Value.PendingMoveTo)).ToList())
+            {
+                var mode = e.PendingMoveKeepsQuantity
+                    ? STTproject.Features.User.MapItem.Services.QuantityMode.KeepEntered
+                    : STTproject.Features.User.MapItem.Services.QuantityMode.KeepStock;
+                var result = await transferService.MoveToSavedUnitAsync(e.ItemsUomId!.Value, e.PendingMoveTo!, mode, userContext.UserId ?? 0);
+                if (result.Ok)
+                    done.Add($"Moved {result.Preview?.Lines ?? 0} invoice lines from {name} to {e.PendingMoveTo} and deleted {name}.");
+                else
+                    errors.Add($"{name} → {e.PendingMoveTo}: {result.Error} {name} was kept; open the units to try again.");
+            }
+            return (done, errors);
+        }
+
+        private async Task HandleItemRetiredAsync(string? message)
+        {
+            if (editingSubdItemId == retireItemId) ResetItemForm();
+            retireItemId = null;
+            retireItemRow = null;
+            retireDoneMessage = message;
+            await LoadMapTablesAsync();
+        }
+
+        /// <summary>A unit's invoice lines were moved and the unit deleted from the UOM window: forget it here too.</summary>
+        private async Task HandleUomRetiredAsync(string uomName)
+        {
+            uomEntries.Remove(uomName);
+            inUseUomNames.Remove(uomName);
+            await PersistDraftAsync();
+            await LoadMapTablesAsync();
+        }
+
+
+        private async Task ReactivateItemAsync(MapSubDistributorItemRow item)
+        {
+            var result = await mapItemService.SetSubdItemActiveAsync(item.SubdItemId, true, userContext.UserId ?? 0);
+            if (!result.IsUpdated)
+            {
+                itemActionErrorMessage = result.ErrorMessage;
+                showErrorModal = true;
+                return;
+            }
+            await LoadMapTablesAsync();
+        }
+
+        /// <summary>
+        /// Opens the delete pop-up: a plain confirm when no invoice uses the item, otherwise move its lines to another
+        /// item (then delete) or deactivate it.
+        /// </summary>
+        private Task DeleteItemAsync(MapSubDistributorItemRow item)
+        {
+            retireItemRow = item;
+            retireItemId = item.SubdItemId;
+            return Task.CompletedTask;
         }
 
         private Task CancelEditAsync()
@@ -1475,33 +1569,6 @@ namespace STTproject.Features.User.MapItem.Components.Pages
             {
                 // PersistItemAsync handles its own lock
                 await PersistItemAsync();
-            }
-            else if (pendingConfirmAction == ConfirmActionKind.Delete && pendingItem is not null)
-            {
-                // Acquire lock for Delete operation and subsequent LoadMapTables
-                await mapTablesLoadLock.WaitAsync();
-                try
-                {
-                    var deleteResult = await mapItemService.DeleteSubdItemAsync(pendingItem.SubdItemId);
-                    if (deleteResult.IsDeleted)
-                    {
-                        if (editingSubdItemId == pendingItem.SubdItemId)
-                        {
-                            ResetItemForm();
-                        }
-
-                        await _LoadMapTablesAsyncInternal();
-                    }
-                    else if (!string.IsNullOrWhiteSpace(deleteResult.ErrorMessage))
-                    {
-                        itemActionErrorMessage = deleteResult.ErrorMessage;
-                        showErrorModal = true;
-                    }
-                }
-                finally
-                {
-                    mapTablesLoadLock.Release();
-                }
             }
             CancelConfirmation();
         }

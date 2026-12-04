@@ -1,0 +1,340 @@
+@* Retire a unit that saved invoices use: move its lines to another active unit of the item and delete it,
+   or deactivate it and keep the invoices as they are. Styles: wwwroot/css/retire-dialog.css *@
+@inject InvoiceLineTransferService Transfer
+@inject IUserContextService UserContext
+
+@if (Show)
+{
+    @if (loading || source is null)
+    {
+        <RetireShell Title="Retire this unit" Subtitle="@(loading ? "Checking invoices…" : null)" OnClose="CloseAsync">
+            @if (loadError is not null)
+            {
+                <div class="rd-alert">@loadError</div>
+            }
+            else
+            {
+                <div class="rd-muted">Loading…</div>
+            }
+        </RetireShell>
+    }
+    else if (step == Step.Choose)
+    {
+        <RetireShell Title="This unit is used on invoices" Subtitle="@UnitSubtitle" OnClose="CloseAsync">
+            <ChildContent>
+                <dl class="rd-facts">
+                    <dt>Unit</dt>
+                    <dd>@source.Label</dd>
+                    @if (item is not null)
+                    {
+                        <dt>Subd item</dt>
+                        <dd>@item.Label</dd>
+                    }
+                    <dt>Used on</dt>
+                    <dd>@LinesText in @InvoicesText</dd>
+                </dl>
+                <div class="rd-lead">It can't be deleted directly. Choose what to do:</div>
+                <label class="rd-option @(choice == Choice.Move ? "on" : null)">
+                    <input type="radio" name="rd-uom-choice" checked="@(choice == Choice.Move)" @onchange="() => choice = Choice.Move" />
+                    <span><b>Move the lines to another unit, then delete</b><small>Next you pick the unit; we check every line first.</small></span>
+                </label>
+                <label class="rd-option @(choice == Choice.Deactivate ? "on" : null)">
+                    <input type="radio" name="rd-uom-choice" checked="@(choice == Choice.Deactivate)" @onchange="() => choice = Choice.Deactivate" />
+                    <span><b>Deactivate and keep the invoices</b><small>Hidden from new invoices and imports; saved with your other changes.</small></span>
+                </label>
+            </ChildContent>
+            <Footer>
+                <button type="button" class="rd-btn rd-ghost" @onclick="CloseAsync">Cancel</button>
+                @if (choice == Choice.Move)
+                {
+                    <button type="button" class="rd-btn rd-primary" @onclick="() => step = Step.Move">Continue →</button>
+                }
+                else
+                {
+                    <button type="button" class="rd-btn rd-primary" @onclick="() => confirmDeactivate = true">Deactivate</button>
+                }
+            </Footer>
+            <Overlay>@DeactivateConfirm</Overlay>
+        </RetireShell>
+    }
+    else
+    {
+        <RetireShell Title="Move invoices to another unit" Icon="ti ti-arrow-right" Wide="true" Busy="busy"
+                     Subtitle="@($"Pick the unit to move to. {UomName} is deleted after.")" OnClose="CloseAsync">
+            <ChildContent>
+                @if (targets.Count == 0)
+                {
+                    <div class="rd-alert">
+                        This item has no other active saved unit to move the lines to. Add and save one first@(CanDeactivate ? ", or deactivate instead" : "").
+                    </div>
+                }
+                else
+                {
+                    var statuses = Statuses;
+                    @if (IsNewTarget && To is not null)
+                    {
+                        <div class="rd-note-warn">
+                            <i class="ti ti-clock" aria-hidden="true"></i>
+                            <span><b>@To.UomName</b> is new and not saved yet. The move is checked now and runs when you press <b>Update</b> on the item.</span>
+                        </div>
+                    }
+                    <MoveBanner Units="statuses" Preview="preview" Loading="previewing" />
+                    <UnitMoveCard From="source" Targets="targets" ToId="targetId" ToIdChanged="OnTargetChangedAsync"
+                                  Choice="qtyChoice" ChoiceChanged="OnChoiceAsync" Summary="Summary" Blocked="BlockedLines"
+                                  Loading="previewing" />
+                    <MoveTotals Units="statuses" Preview="preview" />
+                }
+                @if (actionError is not null)
+                {
+                    <div class="rd-alert">@actionError</div>
+                }
+            </ChildContent>
+            <Footer>
+                @if (CanDeactivate)
+                {
+                    <button type="button" class="rd-link" @onclick="() => confirmDeactivate = true" disabled="@busy">Deactivate instead</button>
+                }
+                <span class="rd-spacer"></span>
+                @if (targets.Count > 0 && !CanMove && !previewing)
+                {
+                    <span class="rd-foot-note">Answer the card above to continue</span>
+                }
+                <button type="button" class="rd-btn rd-ghost" @onclick="CloseAsync" disabled="@busy">Cancel</button>
+                <button type="button" class="rd-btn rd-danger" @onclick="MoveClickedAsync" disabled="@(busy || previewing || !CanMove)">
+                    @(busy ? "Moving…" : IsNewTarget ? "Move on Update" : $"Move & delete {UomName}")
+                </button>
+            </Footer>
+            <Overlay>
+                @if (confirming && preview is not null && To is not null)
+                {
+                    <MoveConfirm Preview="preview" Busy="busy" Queued="IsNewTarget" Target="@(IsNewTarget ? $"{To.UomName} (new unit)" : To.Label)"
+                                 Deleted="@UomName" OnBack="() => confirming = false"
+                                 OnConfirm="@(IsNewTarget ? EventCallback.Factory.Create(this, QueueAsync) : EventCallback.Factory.Create(this, MoveAsync))" />
+                }
+                @DeactivateConfirm
+            </Overlay>
+        </RetireShell>
+    }
+}
+
+@code {
+    [Parameter] public bool Show { get; set; }
+    [Parameter] public int SubdItemId { get; set; }
+    [Parameter] public string UomName { get; set; } = string.Empty;
+    /// <summary>The saved unit (found by id, so a rename not saved yet doesn't matter).</summary>
+    [Parameter] public int? ItemsUomId { get; set; }
+    /// <summary>Offered only for an active unit; an inactive one can only be moved and deleted.</summary>
+    [Parameter] public EventCallback OnDeactivate { get; set; }
+    /// <summary>The unit was moved and deleted (the modal's name for it).</summary>
+    [Parameter] public EventCallback<string> OnMoved { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    /// <summary>Units added in the units window but not saved yet: offered as targets, the move then waits for Update.</summary>
+    [Parameter] public IReadOnlyList<NewUnit> NewUnits { get; set; } = Array.Empty<NewUnit>();
+    /// <summary>A move onto a new unit was confirmed: run it on Update (target name, how quantities change).</summary>
+    [Parameter] public EventCallback<(string To, QuantityMode Mode)> OnQueued { get; set; }
+
+    public sealed record NewUnit(string Name, decimal? Conversion);
+
+    private enum Step { Choose, Move }
+    private enum Choice { Move, Deactivate }
+
+    private Step step;
+    private Choice choice = Choice.Move;
+    private bool loading, previewing, busy;
+    private string? loadError, actionError;
+    private TransferUomInfo? source;
+    private List<TransferUomInfo> targets = new();
+    private int? targetId;
+    private TransferPreview? preview;
+    /// <summary>The answer to "Which was right on the invoices?"; null = not asked yet (keep the stock if that works).</summary>
+    private QuantityMode? qtyChoice;
+    private bool confirming, confirmDeactivate;
+    private bool IsNewTarget => targetId is < 0;
+
+    private RenderFragment DeactivateConfirm => __builder =>
+    {
+        if (confirmDeactivate && source is not null)
+        {
+            <RetireConfirm Title="@($"Deactivate {UomName}?")" Icon="ti ti-eye-off" ConfirmText="Deactivate"
+                           OnBack="() => confirmDeactivate = false" OnConfirm="DeactivateAsync">
+                <ul class="rd-confirm-list">
+                    <li>It's hidden from new invoices and imports.</li>
+                    <li>Its @LinesText stay exactly as they are.</li>
+                    <li>Saved when you press <b>Update</b> on the item. You can reactivate it any time.</li>
+                </ul>
+            </RetireConfirm>
+        }
+    };
+
+    private TransferUomInfo? To => targets.FirstOrDefault(t => t.ItemsUomId == targetId);
+    private TransferMoveSummary? Summary => preview?.Moves.FirstOrDefault();
+    private List<TransferBlockedLine> BlockedLines => preview?.Blocked.ToList() ?? new();
+    private List<UnitMoveCard.Status> Statuses => source is null ? new()
+        : new() { new UnitMoveCard.Status(source.UomName, source.Lines, UnitMoveCard.StateOf(To, qtyChoice, Summary, previewing)) };
+    private bool CanMove => preview is { CanMove: true } && Statuses.All(x => x.State == UnitMoveCard.UnitState.Ready);
+
+    private async Task OnChoiceAsync(QuantityMode value)
+    {
+        qtyChoice = value;
+        actionError = null;
+        await RefreshPreviewAsync();
+    }
+    private string? loadedKey;
+
+    private bool CanDeactivate => source?.IsActive == true && OnDeactivate.HasDelegate;
+
+    private static string Plural(int n, string word) => $"{n} {word}{(n == 1 ? "" : "s")}";
+    private string LinesText => Plural(source?.Lines ?? 0, "invoice line");
+    private string InvoicesText => Plural(source?.Invoices ?? 0, "invoice");
+
+    private TransferItemInfo? item;
+    private IEnumerable<TransferUomInfo> PreviewUnits => item?.Uoms ?? Enumerable.Empty<TransferUomInfo>();
+    private string ItemSuffix => item is null ? "" : $" of {item.Code}";
+    // Short on purpose: the details are in the body.
+    private string? UnitSubtitle => source is null ? null : $"{source.Label}{ItemSuffix}";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = Show ? $"{SubdItemId}|{ItemsUomId}|{UomName}" : null;
+        if (key == loadedKey) return;
+        loadedKey = key;
+        if (key is null) return;
+
+        choice = Choice.Move;
+        loading = true;
+        loadError = actionError = null;
+        preview = null;
+        targetId = null;
+        qtyChoice = null;
+        confirming = confirmDeactivate = false;
+        source = null;
+        item = null;
+        targets = new();
+        try
+        {
+            item = await Transfer.GetItemAsync(SubdItemId);
+            source = item?.Uoms.FirstOrDefault(u => ItemsUomId is int id
+                ? u.ItemsUomId == id
+                : string.Equals(u.UomName, UomName, StringComparison.OrdinalIgnoreCase));
+            if (item is null || source is null)
+            {
+                loadError = "This unit isn't saved yet, so no invoice uses it.";
+                return;
+            }
+
+            step = CanDeactivate ? Step.Choose : Step.Move;
+            targets = item.Uoms.Where(u => u.IsActive && u.ItemsUomId != source.ItemsUomId).ToList();
+            targets.AddRange(NewTargets(item, source));
+            targetId = InvoiceLineTransferService.SuggestTarget(source, targets);
+            if (targetId is not null) await RefreshPreviewAsync();
+        }
+        catch (Exception ex)
+        {
+            loadError = $"Unable to load the unit: {ex.GetBaseException().Message}";
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    /// <summary>
+    /// The window's unsaved units as targets (negative ids), priced like their saved siblings:
+    /// the company price per stock unit × conversion.
+    /// </summary>
+    private IEnumerable<TransferUomInfo> NewTargets(TransferItemInfo it, TransferUomInfo from)
+    {
+        var sibling = it.Uoms.FirstOrDefault(u => u.Price is > 0 && InvoiceLineTransferService.Snap(u.Conversion) is > 0);
+        var perStock = sibling is null ? (decimal?)null : sibling.Price!.Value / InvoiceLineTransferService.Snap(sibling.Conversion)!.Value;
+        var stock = it.Uoms.Select(u => u.StockUomName).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n));
+        var id = InvoiceLineTransferService.NewUnitId;
+        foreach (var n in NewUnits)
+        {
+            var name = n.Name.Trim();
+            if (n.Conversion is not > 0 || it.Uoms.Any(u => string.Equals(u.UomName, name, StringComparison.OrdinalIgnoreCase))) continue;
+            yield return new TransferUomInfo(id--, it.SubdItemId, name, n.Conversion, true,
+                Price: perStock is decimal p ? Math.Round(p * n.Conversion.Value, 2, MidpointRounding.AwayFromZero) : null,
+                StockUomName: stock);
+        }
+    }
+
+    private async Task OnTargetChangedAsync(int? id)
+    {
+        targetId = id;
+        qtyChoice = null;   // a new unit is a new question
+        actionError = null;
+        await RefreshPreviewAsync();
+    }
+
+    private async Task RefreshPreviewAsync()
+    {
+        if (source is null || targetId is null) { preview = null; return; }
+        previewing = true;
+        StateHasChanged();
+        try
+        {
+            preview = IsNewTarget && To is { Conversion: decimal conv }
+                ? await Transfer.PreviewUomToNewAsync(source.ItemsUomId, To.UomName, conv, qtyChoice ?? QuantityMode.KeepStock, To.ItemsUomId)
+                : await Transfer.PreviewUomAsync(source.ItemsUomId, targetId.Value, qtyChoice ?? QuantityMode.KeepStock);
+        }
+        finally
+        {
+            previewing = false;
+        }
+    }
+
+    /// <summary>Always confirm first: where the lines go, how totals change, what gets deleted.</summary>
+    private void MoveClickedAsync()
+    {
+        if (CanMove && preview is not null) confirming = true;
+    }
+
+    /// <summary>The target is a new unit: hand the move to the units window, to run on Update.</summary>
+    private async Task QueueAsync()
+    {
+        if (To is null || !CanMove) return;
+        confirming = false;
+        loadedKey = null;
+        await OnQueued.InvokeAsync((To.UomName, qtyChoice ?? QuantityMode.KeepStock));
+    }
+
+    private async Task MoveAsync()
+    {
+        if (source is null || targetId is null || !CanMove || preview is null) return;
+        busy = true;
+        actionError = null;
+        try
+        {
+            var result = await Transfer.MoveUomAndDeleteAsync(source.ItemsUomId, targetId.Value, preview.Fingerprint,
+                UserContext.UserId ?? 0, qtyChoice ?? QuantityMode.KeepStock);
+            confirming = false;
+            if (!result.Ok)
+            {
+                actionError = result.Error;
+                if (result.Preview is not null) preview = result.Preview;
+                return;
+            }
+
+            loadedKey = null;
+            await OnMoved.InvokeAsync(UomName);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task DeactivateAsync()
+    {
+        confirmDeactivate = false;
+        loadedKey = null;
+        await OnDeactivate.InvokeAsync();
+    }
+
+    private async Task CloseAsync()
+    {
+        if (busy) return;
+        loadedKey = null;
+        await OnClose.InvokeAsync();
+    }
+}

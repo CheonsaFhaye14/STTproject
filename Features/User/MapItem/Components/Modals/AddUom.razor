@@ -274,6 +274,12 @@
                                                         {
                                                             <span class="au-tag">STOCK UOM</span>
                                                         }
+                                                        @if (!row.IsVirtual && row.Entry.PendingMoveTo is { Length: > 0 } movesTo)
+                                                        {
+                                                            <span class="au-tag pending" title="Its invoice lines move to @movesTo when you press Update on the item; then @row.Name is deleted.">
+                                                                → @movesTo on Update
+                                                            </span>
+                                                        }
                                                         else if (!row.IsVirtual && IsBundle(row.Name))
                                                         {
                                                             <span class="au-tag bundle"
@@ -297,7 +303,12 @@
                                                         }
                                                     </div>
                                                     <div class="au-u-act" @onclick:stopPropagation="true">
-                                                        @if (!row.IsVirtual)
+                                                        @if (!row.IsVirtual && row.Entry.PendingMoveTo is { Length: > 0 })
+                                                        {
+                                                            <Button Tooltip="Undo: don't move its invoices" Variant="ButtonVariant.IconActionEdit" Icon="ti ti-arrow-back-up"
+                                                                    OnClick="() => UndoPendingMoveAsync(row.Name)" />
+                                                        }
+                                                        else if (!row.IsVirtual)
                                                         {
                                                             @if (row.Entry.IsActive)
                                                             {
@@ -306,7 +317,7 @@
                                                                     <Button Tooltip="Edit" Variant="ButtonVariant.IconActionEdit" Icon="ti ti-pencil"
                                                                             OnClick="() => BeginEdit(row.Name)" />
                                                                 }
-                                                                <Button Tooltip="@(IsUomInUse(row.Name) ? "Deactivate (used on invoices)" : "Remove")"
+                                                                <Button Tooltip="@(CanRetire(row.Name) ? "Retire (used on invoices): move them or deactivate" : IsUomInUse(row.Name) ? "Deactivate (used on invoices)" : "Remove")"
                                                                         Variant="ButtonVariant.IconActionDelete" Icon="ti ti-trash"
                                                                         OnClick="() => RemoveUomEntry(row.Name)" />
                                                             }
@@ -314,6 +325,12 @@
                                                             {
                                                                 <Button Tooltip="Reactivate" Variant="ButtonVariant.IconActionEdit" Icon="ti ti-restore"
                                                                         OnClick="() => ReactivateUomEntry(row.Name)" />
+                                                                @if (CanRetire(row.Name))
+                                                                {
+                                                                    <Button Tooltip="Move its invoices to another unit, then delete it"
+                                                                            Variant="ButtonVariant.IconActionDelete" Icon="ti ti-arrows-exchange"
+                                                                            OnClick="() => OpenRetire(row.Name)" />
+                                                                }
                                                             }
                                                         }
                                                     </div>
@@ -423,6 +440,15 @@
                         <ConfirmModal Show="showClearDraftConfirmModal" Title="Clear Draft"
                                       Message="Clear all unsaved changes for this UOM draft?" OnYes="ConfirmClearDraftAsync"
                                       OnNo="CancelClearDraftConfirm" />
+                    }
+
+                    @if (retireUomName is not null && SubdItemId is int retireItemId)
+                    {
+                        var retireEntryActive = workingUomEntries.TryGetValue(retireUomName, out var re) && re.IsActive;
+                        <RetireUomDialog Show="true" SubdItemId="retireItemId" UomName="@retireUomName" ItemsUomId="@re?.ItemsUomId"
+                                         OnDeactivate="@(retireEntryActive ? EventCallback.Factory.Create(this, RetireDeactivateAsync) : default)"
+                                         OnMoved="RetireMovedAsync" OnClose="CloseRetire"
+                                         NewUnits="NewUnitsForRetire" OnQueued="RetireQueuedAsync" />
                     }
 
                     @if (showReactivateConflictModal)

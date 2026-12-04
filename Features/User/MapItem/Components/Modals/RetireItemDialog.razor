@@ -1,0 +1,592 @@
+@* Deleting a mapped item. Not on any invoice: a plain confirm. On invoices: choose to move the lines to another item
+   (then delete) or to deactivate it. Styles: wwwroot/css/retire-dialog.css *@
+@inject InvoiceLineTransferService Transfer
+@inject IMapItemService MapItemService
+@inject IUserContextService UserContext
+
+@if (Show)
+{
+    @if (loading || source is null)
+    {
+        <RetireShell Title="Delete this Mapped Item?" Subtitle="@(loading ? "Checking invoices…" : null)" OnClose="CloseAsync">
+            @if (loadError is not null)
+            {
+                <div class="rd-alert">@loadError</div>
+            }
+            else
+            {
+                <div class="rd-muted">Loading…</div>
+            }
+        </RetireShell>
+    }
+    else if (step == Step.Delete)
+    {
+        <RetireShell Title="Delete this Mapped Item?" Subtitle="This can't be undone" Busy="busy" OnClose="CloseAsync">
+            <ChildContent>
+                <dl class="rd-facts">
+                    <dt>Subd item</dt>
+                    <dd>@source.Label</dd>
+                    @if (CompanyItemText is { } company)
+                    {
+                        <dt>Company item</dt>
+                        <dd>@company</dd>
+                    }
+                    <dt>Units</dt>
+                    <dd>
+                        @if (source.Uoms.Count == 0)
+                        {
+                            @("none")
+                        }
+                        else
+                        {
+                            @if (SizedUnits.Count > 1)
+                            {
+                                <div class="rd-per">
+                                    <span>Show per</span>
+                                    @foreach (var b in SizedUnits)
+                                    {
+                                        <button type="button" class="rd-per-btn @(b.ItemsUomId == PerUnit?.ItemsUomId ? "on" : null)"
+                                                @onclick="() => perUomId = b.ItemsUomId">@b.UomName</button>
+                                    }
+                                </div>
+                            }
+                            <ul class="rd-units">
+                                @foreach (var u in source.Uoms)
+                                {
+                                    <li class="@(u.IsActive ? null : "off")">
+                                        <b>@u.UomName</b>
+                                        <span>@UnitSize(u)</span>
+                                        <span class="rd-unit-price">@UnitPrice(u)</span>
+                                        @if (!u.IsActive)
+                                        {
+                                            <span class="rd-unit-off">inactive</span>
+                                        }
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </dd>
+                    <dt>Invoices</dt>
+                    <dd><span class="rd-pill">✓ none</span></dd>
+                </dl>
+                @if (actionError is not null)
+                {
+                    <div class="rd-alert">@actionError</div>
+                }
+            </ChildContent>
+            <Footer>
+                <button type="button" class="rd-btn rd-ghost" @onclick="CloseAsync" disabled="@busy">Keep it</button>
+                <button type="button" class="rd-btn rd-danger" @onclick="DeleteAsync" disabled="@busy">
+                    @(busy ? "Deleting…" : "Delete item")
+                </button>
+            </Footer>
+        </RetireShell>
+    }
+    else if (step == Step.Choose)
+    {
+        <RetireShell Title="This Mapped Item is used on invoices" Busy="busy" OnClose="CloseAsync">
+            <ChildContent>
+                <dl class="rd-facts">
+                    <dt>Subd item</dt>
+                    <dd>@source.Label</dd>
+                    @if (CompanyItemText is { } company)
+                    {
+                        <dt>Company item</dt>
+                        <dd>@company</dd>
+                    }
+                    <dt>Used on</dt>
+                    <dd>@LinesText in @InvoicesText</dd>
+                </dl>
+                <div class="rd-lead">It can't be deleted directly. Choose what to do:</div>
+                <label class="rd-option @(choice == Choice.Move ? "on" : null)">
+                    <input type="radio" name="rd-item-choice" checked="@(choice == Choice.Move)"
+                           @onchange="() => choice = Choice.Move" />
+                    <span><b>Move the lines to another item, then delete</b><small>Next you pick the item and match
+                        units.</small></span>
+                    </label>
+                    <label class="rd-option @(choice == Choice.Deactivate ? "on" : null)">
+                        <input type="radio" name="rd-item-choice" checked="@(choice == Choice.Deactivate)"
+                               @onchange="() => choice = Choice.Deactivate" />
+                        <span><b>Deactivate and keep the invoices</b><small>Hidden from new invoices and imports; reactivate any
+                            time.</small></span>
+                        </label>
+                        @if (actionError is not null)
+                        {
+                            <div class="rd-alert">@actionError</div>
+                        }
+                    </ChildContent>
+                    <Footer>
+                        <button type="button" class="rd-btn rd-ghost" @onclick="CloseAsync" disabled="@busy">Cancel</button>
+                        @if (choice == Choice.Move)
+                        {
+                            <button type="button" class="rd-btn rd-primary" @onclick="() => step = Step.Move">Continue →</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="rd-btn rd-primary" @onclick="() => confirmDeactivate = true" disabled="@busy">Deactivate</button>
+                        }
+                    </Footer>
+                    <Overlay>@DeactivateConfirm</Overlay>
+                </RetireShell>
+            }
+    else
+    {
+        <RetireShell Title="Move invoices to another mapped item" Icon="ti ti-arrow-right" Wide="true" Busy="busy"
+                     Subtitle="@($"Pick where the {Plural(source.Lines, "line")} go. {source.Code} is deleted after.")"
+                     OnClose="CloseAsync">
+            <ChildContent>
+                @if (targets.Count == 0)
+                {
+                    <div class="rd-alert">This sub distributor has no other active item with units to move the lines to.</div>
+                }
+                else
+                {
+                    <div class="rd-label">Move to <small class="rd-muted">· active items of this sub distributor</small></div>
+                    @if (suggestions.Count == 0)
+                    {
+                        <div class="rd-small rd-muted">No item with the same company item or a similar name. Search for the item to move to.</div>
+                    }
+                    else if (targetItem is null)
+                    {
+                        <div class="rd-small rd-muted">Similar items. Pick one, or search another item.</div>
+                    }
+                    <div class="rd-sugg">
+                        @foreach (var (t, check) in ShownSuggestions)
+                        {
+                            var on = t.SubdItemId == targetItem?.SubdItemId;
+                            <button type="button" class="rd-pick @(on ? "on" : null)" @onclick="() => SelectTargetAsync(t)" disabled="@busy">
+                                <span class="rd-radio" aria-hidden="true"></span>
+                                <span class="rd-pick-name"><span class="rd-code">@t.Code</span><b title="@t.Name">@t.Name</b></span>
+                                <span class="rd-chip @(t.CompanyItemId == source.CompanyItemId ? "ok" : "gray")">
+                                    @(t.CompanyItemId == source.CompanyItemId ? "same company item" : "other company item")
+                                </span>
+                                <span class="rd-chip @(check == 0 ? "ok" : "warn")">@(check == 0 ? "all units match" : $"{check} unit{(check == 1 ? "" : "s")} to check")</span>
+                            </button>
+                        }
+                    </div>
+                    @if (showSearch)
+                    {
+                        <AutoComplete TItem="TransferItemInfo" Items="targets" ValueSelector="@(t => t.SubdItemId.ToString())"
+                                      TextSelector="@(t => t.Label)" SelectedValue="@(targetItem?.SubdItemId.ToString())"
+                                      SelectedValueChanged="OnTargetItemChangedAsync" Placeholder="Search item (code or name)…"
+                                      ShowAllOnOpen="true" ShowError="false" MaxResults="100" />
+                    }
+                    else if (targets.Count > ShownSuggestions.Count)
+                    {
+                        <button type="button" class="rd-link rd-small rd-self-start" @onclick="() => showSearch = true">Search another item…</button>
+                    }
+
+                    @if (targetItem is not null && targetItem.CompanyItemId != source.CompanyItemId)
+                    {
+                        <div class="rd-note-warn">
+                            <i class="ti ti-info-circle" aria-hidden="true"></i>
+                            <span>
+                                <b>@targetItem.Code</b> is mapped to a different company item. Check it's the same product:
+                                its lines are re-priced with that company item's prices.
+                            </span>
+                        </div>
+                    }
+
+                    @if (targetItem is not null)
+                    {
+                        var statuses = Statuses;
+                        var folded = UsedUoms.Where(u => StateFor(u) == UnitMoveCard.UnitState.Ready && !opened.Contains(u.ItemsUomId)).ToList();
+                        <MoveBanner Units="statuses" Preview="preview" Loading="previewing" />
+
+                        @if (folded.Count > 0)
+                        {
+                            <details class="rd-ready" open="@(folded.Count == statuses.Count)">
+                                <summary>✓ @folded.Count unit@(folded.Count == 1 ? "" : "s") ready · @Plural(folded.Sum(u => u.Lines), "line")</summary>
+                                @foreach (var u in folded)
+                                {
+                                    var to = ToFor(u)!;
+                                    var m = SummaryFor(u);
+                                    <div class="rd-ready-row">
+                                        <b>@u.UomName</b><span>→ @to.UomName</span>
+                                        <span class="rd-grow rd-muted">@Plural(u.Lines, "line") · @UnitMoveCard.ReadyText(u, to, m)@AmountChange(m)</span>
+                                        <button type="button" class="rd-btn rd-sm" @onclick="() => opened.Add(u.ItemsUomId)">Change</button>
+                                    </div>
+                                }
+                            </details>
+                        }
+
+                        @foreach (var u in UsedUoms.Except(folded))
+                        {
+                            var fromId = u.ItemsUomId;
+                            <UnitMoveCard From="u" Targets="targetItem.Uoms" ToId="@(uomMap.TryGetValue(fromId, out var tid) ? (int?)tid : null)"
+                                          ToIdChanged="id => OnUomMappedAsync(fromId, id)"
+                                          Choice="@(choices.TryGetValue(fromId, out var c) ? (QuantityMode?)c : null)"
+                                          ChoiceChanged="mode => OnChoiceAsync(fromId, mode)"
+                                          Summary="SummaryFor(u)" Blocked="BlockedFor(u)" Loading="previewing"
+                                          OnCollapse="() => opened.Remove(fromId)" />
+                        }
+
+                        <MoveTotals Units="statuses" Preview="preview" />
+                    }
+                }
+                @if (actionError is not null)
+                {
+                    <div class="rd-alert">@actionError</div>
+                }
+            </ChildContent>
+            <Footer>
+                @if (source.IsActive)
+                {
+                    <button type="button" class="rd-link" @onclick="() => confirmDeactivate = true" disabled="@busy">Deactivate instead</button>
+                }
+                <span class="rd-spacer"></span>
+                @if (targetItem is not null && !CanMove && !previewing)
+                {
+                    <span class="rd-foot-note">Answer the cards above to continue</span>
+                }
+                @if (source.IsActive)
+                {
+                    <button type="button" class="rd-btn rd-ghost" @onclick="() => step = Step.Choose" disabled="@busy">← Back</button>
+                }
+                else
+                {
+                    <button type="button" class="rd-btn rd-ghost" @onclick="CloseAsync" disabled="@busy">Cancel</button>
+                }
+                <button type="button" class="rd-btn rd-danger" @onclick="MoveClickedAsync" disabled="@(busy || previewing || !CanMove)">
+                    @(busy ? "Moving…" : $"Move & delete {source.Code}")
+                </button>
+            </Footer>
+            <Overlay>
+                @if (confirming && preview is not null && targetItem is not null)
+                {
+                    <MoveConfirm Preview="preview" Busy="busy" Target="@targetItem.Label" Deleted="@source.Code"
+                                 OnBack="() => confirming = false" OnConfirm="MoveAsync" />
+                }
+                @DeactivateConfirm
+            </Overlay>
+        </RetireShell>
+    }
+}
+
+@code {
+    [Parameter] public bool Show { get; set; }
+    [Parameter] public int SubdItemId { get; set; }
+    [Parameter] public MapSubDistributorItemRow? Item { get; set; }
+    [Parameter] public EventCallback<string?> OnDone { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private enum Step { Delete, Choose, Move }
+    private enum Choice { Move, Deactivate }
+
+    private Step step;
+    private Choice choice = Choice.Move;
+    private bool loading, previewing, busy;
+    private string? loadError, actionError;
+    private TransferItemInfo? source;
+    private List<TransferItemInfo> targets = new();
+    private TransferItemInfo? targetItem;
+    private Dictionary<int, int> uomMap = new();
+    private TransferPreview? preview;
+    /// <summary>The user's answer per old unit ("Which was right on the invoices?"); missing = keep the stock.</summary>
+    private Dictionary<int, QuantityMode> choices = new();
+    /// <summary>Ready units the user opened (or answered), so they stay shown as a card.</summary>
+    private HashSet<int> opened = new();
+    private bool showSearch, confirming, confirmDeactivate;
+
+    private RenderFragment DeactivateConfirm => __builder =>
+    {
+        if (confirmDeactivate && source is not null)
+        {
+            <RetireConfirm Title="@($"Deactivate {source.Code}?")" Icon="ti ti-eye-off" ConfirmText="Deactivate" BusyText="Deactivating…"
+                           Busy="busy" OnBack="() => confirmDeactivate = false" OnConfirm="DeactivateAsync">
+                <ul class="rd-confirm-list">
+                    <li>It's hidden from new invoices and imports.</li>
+                    <li>Its @Plural(source.Lines, "invoice line") stay exactly as they are.</li>
+                    <li>You can reactivate it any time from the item list (Check → Inactive).</li>
+                </ul>
+            </RetireConfirm>
+        }
+    };
+    /// <summary>Share of name words in common for an item to be suggested (unless it's the same company item).</summary>
+    private const double MinSimilarity = 0.3;
+    /// <summary>The best items to move to (same company item and matching units first).</summary>
+    private List<(TransferItemInfo Item, int ToCheck)> suggestions = new();
+
+    /// <summary>The suggestions, plus the chosen item when it was found by search.</summary>
+    private List<(TransferItemInfo Item, int ToCheck)> ShownSuggestions =>
+        targetItem is null || suggestions.Any(x => x.Item.SubdItemId == targetItem.SubdItemId)
+            ? suggestions
+            : suggestions.Append((targetItem, ToCheck(targetItem))).ToList();
+
+    private TransferUomInfo? ToFor(TransferUomInfo u) =>
+        targetItem is not null && uomMap.TryGetValue(u.ItemsUomId, out var to) ? targetItem.Uoms.FirstOrDefault(t => t.ItemsUomId == to) : null;
+    private TransferMoveSummary? SummaryFor(TransferUomInfo u) => preview?.Moves.FirstOrDefault(m => m.FromItemsUomId == u.ItemsUomId);
+    private List<TransferBlockedLine> BlockedFor(TransferUomInfo u) =>
+        preview?.Blocked.Where(b => b.FromItemsUomId == u.ItemsUomId).ToList() ?? new();
+    private UnitMoveCard.UnitState StateFor(TransferUomInfo u) =>
+        UnitMoveCard.StateOf(ToFor(u), choices.TryGetValue(u.ItemsUomId, out var c) ? c : null, SummaryFor(u), previewing);
+    private List<UnitMoveCard.Status> Statuses => UsedUoms.Select(u => new UnitMoveCard.Status(u.UomName, u.Lines, StateFor(u))).ToList();
+
+    private bool CanMove => targetItem is not null && preview is { CanMove: true }
+        && Statuses.All(x => x.State == UnitMoveCard.UnitState.Ready);
+
+    private static string AmountChange(TransferMoveSummary? m) =>
+        m is null || m.AmountAfter == m.AmountBefore ? "" : $" · {(m.AmountAfter > m.AmountBefore ? "+" : "−")}₱{Math.Abs(m.AmountAfter - m.AmountBefore):N2}";
+
+    /// <summary>How many of the item's used units won't simply move to this item: no matching unit, or sizes that don't divide.</summary>
+    private int ToCheck(TransferItemInfo t) => UsedUoms.Count(u =>
+    {
+        if (InvoiceLineTransferService.SuggestTarget(u, t.Uoms) is not int id) return true;
+        var to = t.Uoms.First(x => x.ItemsUomId == id);
+        return InvoiceLineTransferService.ExactQuantity(1, u.Conversion, to.Conversion) is not decimal r || r != Math.Round(r);
+    });
+    private int? loadedId;
+    private int? perUomId;
+
+    /// <summary>Units with a conversion, smallest first: the choices of "Show per".</summary>
+    private List<TransferUomInfo> SizedUnits => source?.Uoms
+        .Where(u => InvoiceLineTransferService.Snap(u.Conversion) is > 0)
+        .OrderBy(u => InvoiceLineTransferService.Snap(u.Conversion))
+        .ToList() ?? new();
+
+    /// <summary>The unit sizes are shown in: the chosen one, else the smallest (so most read as whole numbers).</summary>
+    private TransferUomInfo? PerUnit =>
+        SizedUnits.FirstOrDefault(u => u.ItemsUomId == perUomId) ?? SizedUnits.FirstOrDefault();
+
+    private IEnumerable<TransferUomInfo> UsedUoms => source?.Uoms.Where(u => u.Lines > 0) ??
+Enumerable.Empty<TransferUomInfo>();
+
+    private static string Plural(int n, string word) => $"{n} {word}{(n == 1 ? "" : "s")}";
+    private string LinesText => Plural(source?.Lines ?? 0, "invoice line");
+    private string InvoicesText => Plural(source?.Invoices ?? 0, "invoice");
+
+    /// <summary>Company item code and name: from the item, else the table row's name.</summary>
+    private string? CompanyItemText => source?.CompanyItemLabel
+        ?? (string.IsNullOrWhiteSpace(Item?.CompanyItemName) ? null : Item!.CompanyItemName);
+
+    /// <summary>"×12", "1/12", or "stock unit" at conversion 1.</summary>
+    private string UnitSize(TransferUomInfo u)
+    {
+        var size = InvoiceLineTransferService.Snap(u.Conversion);
+        var per = PerUnit;
+        if (size is not > 0) return "no conversion";
+        if (per is null || InvoiceLineTransferService.Snap(per.Conversion) is not decimal basis) return "";
+        if (per.ItemsUomId == u.ItemsUomId) return $"1 {u.UomName}";
+
+        // Bigger than the basis: "= 24 PC". Smaller: "4.8 per CS".
+        var ratio = size.Value / basis;
+        return ratio >= 1m
+            ? $"= {InvoiceLineTransferService.FormatRatio(ratio)} {per.UomName}"
+            : $"{InvoiceLineTransferService.FormatRatio(1m / ratio)} per {per.UomName}";
+    }
+
+
+    /// <summary>The unit's current price (from the table row; inactive units aren't listed there).</summary>
+    private string UnitPrice(TransferUomInfo u) =>
+        Item?.Uoms.FirstOrDefault(r => string.Equals(r.UomName, u.UomName, StringComparison.OrdinalIgnoreCase))?.Price is
+decimal p
+            ? $"₱{p:N2}" : "";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        int? id = Show ? SubdItemId : null;
+        if (id == loadedId) return;
+        loadedId = id;
+        if (id is null) return;
+
+        choice = Choice.Move;
+        perUomId = null;
+        choices = new();
+        opened = new();
+        suggestions = new();
+        showSearch = confirming = confirmDeactivate = false;
+        loading = true;
+        loadError = actionError = null;
+        source = null;
+        targets = new();
+        targetItem = null;
+        uomMap = new();
+        preview = null;
+        try
+        {
+            source = await Transfer.GetItemAsync(SubdItemId);
+            if (source is null)
+            {
+                loadError = "The item no longer exists.";
+                return;
+            }
+
+            // Not on any invoice: just delete. Inactive: it's already deactivated, so straight to moving.
+            step = source.Lines == 0 ? Step.Delete : source.IsActive ? Step.Choose : Step.Move;
+
+            if (source.Lines > 0)
+            {
+                // Items mapped to the same company item first: they're the usual replacement.
+                // Only active items of the same sub distributor (the service filters by it, and the move checks it again).
+                targets = (await Transfer.GetTargetItemsAsync(source.SubDistributorId, source.SubdItemId))
+                    .Where(t => t.SubDistributorId == source.SubDistributorId)
+                    .OrderByDescending(t => t.CompanyItemId == source.CompanyItemId)
+                    .ThenBy(t => t.Code, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                // Only real look-alikes: the same company item, or a similar name. Matching units alone (every item has
+                // a PC) says nothing about it being the same product. Best first: same company item, then most
+                // similar name, then fewest units to check.
+                suggestions = targets
+                    .Select(t => (Item: t, ToCheck: ToCheck(t), Same: t.CompanyItemId == source.CompanyItemId,
+                        Similar: InvoiceLineTransferService.NameSimilarity(source.Name, t.Name)))
+                    .Where(x => x.Same || x.Similar >= MinSimilarity)
+                    .OrderByDescending(x => x.Same)
+                    .ThenByDescending(x => x.Similar)
+                    .ThenBy(x => x.ToCheck)
+                    .ThenBy(x => x.Item.Code, StringComparer.OrdinalIgnoreCase)
+                    .Take(3)
+                    .Select(x => (x.Item, x.ToCheck))
+                    .ToList();
+                showSearch = suggestions.Count == 0;
+                // Picked for the user only when it's surely the same product (same company item); otherwise they choose.
+                if (suggestions.FirstOrDefault() is { Item: var best } && best.CompanyItemId == source.CompanyItemId)
+                    await SelectTargetAsync(best);
+            }
+        }
+        catch (Exception ex)
+        {
+            loadError = $"Unable to load the item: {ex.GetBaseException().Message}";
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private Task OnTargetItemChangedAsync(string? value) =>
+        SelectTargetAsync(int.TryParse(value, out var id) ? targets.FirstOrDefault(t => t.SubdItemId == id) : null);
+
+    private async Task SelectTargetAsync(TransferItemInfo? item)
+    {
+        if (item is not null && item.SubdItemId == targetItem?.SubdItemId) return;
+        targetItem = item;
+        actionError = null;
+        uomMap = new();
+        choices = new();
+        opened = new();
+        preview = null;
+        if (targetItem is not null)
+        {
+            foreach (var u in UsedUoms)
+                if (InvoiceLineTransferService.SuggestTarget(u, targetItem.Uoms) is int to)
+                    uomMap[u.ItemsUomId] = to;
+        }
+        await RefreshPreviewAsync();
+    }
+
+    private async Task OnUomMappedAsync(int fromId, int? to)
+    {
+        if (to is int id) uomMap[fromId] = id;
+        else uomMap.Remove(fromId);
+        choices.Remove(fromId);   // a new unit is a new question
+        opened.Add(fromId);
+        actionError = null;
+        await RefreshPreviewAsync();
+    }
+
+    private async Task OnChoiceAsync(int fromId, QuantityMode mode)
+    {
+        choices[fromId] = mode;
+        opened.Add(fromId);
+        actionError = null;
+        await RefreshPreviewAsync();
+    }
+
+    private async Task RefreshPreviewAsync()
+    {
+        // The last preview stays up while the new one loads (no flicker); cards show "Checking…" where it's stale.
+        if (source is null || targetItem is null) { preview = null; return; }
+        if (uomMap.Count == 0) { preview = null; return; }
+
+        // Units still to pick don't stop the others from being checked; moving needs them all.
+        var partial = UsedUoms.Any(u => !uomMap.ContainsKey(u.ItemsUomId));
+        previewing = true;
+        StateHasChanged();
+        try
+        {
+            preview = await Transfer.PreviewItemAsync(source.SubdItemId, uomMap, choices, partial);
+        }
+        finally
+        {
+            previewing = false;
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (source is null) return;
+        await RunAsync(async () =>
+        {
+            var result = await MapItemService.DeleteSubdItemAsync(source.SubdItemId);
+            if (!result.IsDeleted) return result.ErrorMessage ?? "Unable to delete the item.";
+            await FinishAsync(null);
+            return null;
+        });
+    }
+
+    /// <summary>Always confirm first: where the lines go, how totals change, what gets deleted.</summary>
+    private void MoveClickedAsync()
+    {
+        if (CanMove && preview is not null) confirming = true;
+    }
+
+    private async Task MoveAsync()
+    {
+        if (source is null || targetItem is null || !CanMove || preview is null) return;
+        await RunAsync(async () =>
+        {
+            var lines = preview.Lines;
+            var result = await Transfer.MoveItemAndDeleteAsync(source.SubdItemId, uomMap, preview.Fingerprint, UserContext.UserId ?? 0, choices);
+            confirming = false;
+            if (!result.Ok)
+            {
+                if (result.Preview is not null) preview = result.Preview;
+                return result.Error;
+            }
+            await FinishAsync($"Moved {Plural(lines, "invoice line")} to {targetItem.Code} and deleted {source.Code}.");
+            return null;
+        });
+    }
+
+    private async Task DeactivateAsync()
+    {
+        if (source is null) return;
+        await RunAsync(async () =>
+        {
+            var result = await MapItemService.SetSubdItemActiveAsync(source.SubdItemId, false, UserContext.UserId ?? 0);
+            if (!result.IsUpdated) return result.ErrorMessage;
+            await FinishAsync($"{source.Code} was deactivated. Its invoices are unchanged.");
+            return null;
+        });
+        confirmDeactivate = false;
+    }
+
+    /// <summary>Runs an action with the buttons disabled; a returned message is shown as the error.</summary>
+    private async Task RunAsync(Func<Task<string?>> action)
+    {
+        busy = true;
+        actionError = null;
+        try
+        {
+            actionError = await action();
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task FinishAsync(string? message)
+    {
+        loadedId = null;
+        await OnDone.InvokeAsync(message);
+    }
+
+    private async Task CloseAsync()
+    {
+        if (busy) return;
+        loadedId = null;
+        await OnClose.InvokeAsync();
+    }
+}

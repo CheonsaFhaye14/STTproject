@@ -1,0 +1,49 @@
+@* One line at the top of a move: ready, what's left to check, or why nothing can move. Styles: wwwroot/css/retire-dialog.css *@
+
+@if (Preview?.Error is { } error && Units.All(u => u.State != UnitMoveCard.UnitState.Pick))
+{
+    <div class="rd-banner bad"><i class="ti ti-alert-circle" aria-hidden="true"></i><div><b>@error</b></div></div>
+}
+else if (Units.Count == 0 || (Loading && Units.Any(u => u.State == UnitMoveCard.UnitState.Checking)))
+{
+    <div class="rd-banner gray"><i class="ti ti-loader-2" aria-hidden="true"></i><div><b>Checking the invoices…</b></div></div>
+}
+else if (Units.All(u => u.State == UnitMoveCard.UnitState.Ready) && Preview is { CanMove: true } p)
+{
+    var diff = p.AmountAfter - p.AmountBefore;
+    <div class="rd-banner ok">
+        <i class="ti ti-circle-check" aria-hidden="true"></i>
+        <div>
+            <b>Ready to move all @Plural(p.Lines, "line")</b>
+            <small>@(diff == 0m ? "Invoice totals stay the same." : $"Invoice totals change by {(diff > 0 ? "+" : "−")}₱{Math.Abs(diff):N2}.")</small>
+        </div>
+    </div>
+}
+else if (Units.Any(u => u.State == UnitMoveCard.UnitState.Blocked))
+{
+    <div class="rd-banner bad">
+        <i class="ti ti-ban" aria-hidden="true"></i>
+        <div><b>Some lines can't move with this choice</b><small>Nothing is moved until every line can.</small></div>
+    </div>
+}
+else
+{
+    var todo = Units.Count(u => u.State is UnitMoveCard.UnitState.Need or UnitMoveCard.UnitState.Pick);
+    <div class="rd-banner warn">
+        <i class="ti ti-alert-triangle" aria-hidden="true"></i>
+        <div>
+            <b>@(todo == 0 ? "Checking…" : $"{todo} thing{(todo == 1 ? "" : "s")} to check before moving")</b>
+            <small>@ReadyLines of @Plural(TotalLines, "line") ready.</small>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<UnitMoveCard.Status> Units { get; set; } = Array.Empty<UnitMoveCard.Status>();
+    [Parameter] public TransferPreview? Preview { get; set; }
+    [Parameter] public bool Loading { get; set; }
+
+    private int TotalLines => Units.Sum(u => u.Lines);
+    private int ReadyLines => Units.Where(u => u.State == UnitMoveCard.UnitState.Ready).Sum(u => u.Lines);
+    private static string Plural(int n, string word) => $"{n} {word}{(n == 1 ? "" : "s")}";
+}

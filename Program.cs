@@ -73,6 +73,7 @@ builder.Services.AddScoped<MapItemDraftService>();
 builder.Services.AddScoped<UomPriceHistoryService>();
 builder.Services.AddScoped<DownloadTemplateService>();
 builder.Services.AddScoped<ImportMapItemService>();
+builder.Services.AddScoped<STTproject.Features.User.MapItem.Services.InvoiceLineTransferService>();
 builder.Services.AddScoped<STTproject.Features.User.SalesInvoice.Services.DownloadTemplateService>();
 builder.Services.AddScoped<STTproject.Features.User.SalesInvoice.Services.ImportSalesInvoiceService>();
 builder.Services.AddHostedService<PriceIncreaseWorker>();

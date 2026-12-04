@@ -47,9 +47,27 @@
 		<div class="filter-group">
 			<select value="@ActiveCheck" @onchange="OnCheckChanged" title="Show rows that may need fixing">
 				<option value="@CheckFilter.All">All items</option>
-				<option value="@CheckFilter.NoConversion">No conversion (@noConversionCount)</option>
-				<option value="@CheckFilter.NoPrice">No price (@noPriceCount)</option>
-				<option value="@CheckFilter.Free">Free items (@freeCount)</option>
+				@* A choice with nothing in it is hidden, unless it's the one selected. *@
+				@if (ShowCheckOption(CheckFilter.NoConversion, noConversionCount))
+				{
+					<option value="@CheckFilter.NoConversion">No conversion (@noConversionCount)</option>
+				}
+				@if (ShowCheckOption(CheckFilter.NoPrice, noPriceCount))
+				{
+					<option value="@CheckFilter.NoPrice">No price (@noPriceCount)</option>
+				}
+				@if (ShowCheckOption(CheckFilter.Free, freeCount))
+				{
+					<option value="@CheckFilter.Free">Free items (@freeCount)</option>
+				}
+				@if (ShowCheckOption(CheckFilter.InactiveUom, inactiveUomCount))
+				{
+					<option value="@CheckFilter.InactiveUom">Has inactive UOM (@inactiveUomCount)</option>
+				}
+				@if (ShowCheckOption(CheckFilter.Inactive, inactiveCount))
+				{
+					<option value="@CheckFilter.Inactive">Inactive items (@inactiveCount)</option>
+				}
 			</select>
 		</div>
 	</div>
@@ -96,12 +114,18 @@
 					@foreach (var item in PagedItems)
 					{
 						var uomEntries = GetUomEntries(item.UomName);
-						<tr>
+						<tr class="@(item.IsActive ? null : "row-inactive")">
 							@if (!IsSubDistributorSelected)
 							{
 								<td class="text-col">@item.SubdName</td>
 							}
-							<td class="text-col">@item.SubItemCode</td>
+							<td class="text-col">
+								@item.SubItemCode
+								@if (!item.IsActive)
+								{
+									<span class="inactive-tag">INACTIVE</span>
+								}
+							</td>
 							<td class="text-col">@item.Description</td>
 							<td class="uom-td">
 								@{
@@ -133,8 +157,24 @@
 										}
 									</div>
 								}
+								@if (item.InactiveUomNames.Count > 0)
+								{
+									<div class="uom-inactive" title="Deactivated units. Invoices still use them; edit the item to move those invoices or reactivate.">
+										Inactive: @string.Join(", ", item.InactiveUomNames)
+									</div>
+								}
 							</td>
 							<td>
+								@if (!item.IsActive)
+								{
+									<Button Variant="ButtonVariant.IconActionEdit" Icon="ti ti-restore" Tooltip="Reactivate"
+											OnClick="() => OnReactivateItem.InvokeAsync(item)" Disabled="@(!IsSubDistributorSelected)" />
+									<Button Variant="ButtonVariant.IconActionDelete" Icon="ti ti-arrows-exchange"
+											Tooltip="Move its invoices to another item, then delete it"
+											OnClick="() => HandleDeleteClicked(item)" Disabled="@(!IsSubDistributorSelected)" />
+								}
+								else
+								{
 								<Button Variant="ButtonVariant.IconActionEdit" OnClick="() => HandleEditClicked(item)"
 										Tooltip="Edit" Disabled="@(!IsSubDistributorSelected)">
 									<IconContent><svg viewBox="0 0 24 24" aria-hidden="true">
@@ -149,6 +189,7 @@
 										d="M6 7h12v12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V7zm2 0V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2h4v2H4V7h4zm2 0h4V5h-4v2z" />
 									</svg></IconContent>
 								</Button>
+								}
 							</td>
 						</tr>
 					}

@@ -1,0 +1,36 @@
+@* Frame of the retire / delete pop-ups: dark header with an icon, body, footer. Styles: wwwroot/css/retire-dialog.css *@
+
+<div class="rd-overlay">
+    <div class="rd-box @(Wide ? "rd-wide" : null)" role="dialog" aria-modal="true" @onclick:stopPropagation="true">
+        <div class="rd-head">
+            <div class="rd-icon"><i class="@Icon" aria-hidden="true"></i></div>
+            <div class="rd-head-text">
+                <h4>@Title</h4>
+                @if (!string.IsNullOrWhiteSpace(Subtitle))
+                {
+                    <p title="@Subtitle">@Subtitle</p>
+                }
+            </div>
+            <button type="button" class="rd-x" aria-label="Close" @onclick="OnClose" disabled="@Busy">×</button>
+        </div>
+        <div class="rd-body">@ChildContent</div>
+        @if (Footer is not null)
+        {
+            <div class="rd-foot">@Footer</div>
+        }
+        @Overlay
+    </div>
+</div>
+
+@code {
+    [Parameter] public string Title { get; set; } = string.Empty;
+    [Parameter] public string? Subtitle { get; set; }
+    [Parameter] public string Icon { get; set; } = "ti ti-trash";
+    [Parameter] public bool Wide { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? Footer { get; set; }
+    /// <summary>Shown over the whole box (a confirm step).</summary>
+    [Parameter] public RenderFragment? Overlay { get; set; }
+}

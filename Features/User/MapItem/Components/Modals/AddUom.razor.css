@@ -354,4 +354,5 @@
     .au-per { margin-left: 0; }
 }
 
+.au-tag.pending { background: #FDF0D5; color: #8A5A10; border: 1px solid #E9C98F; text-transform: none; }
 .au-tag.bundle { background: var(--au-gold-soft); color: var(--au-gold-dark); border: 1px solid var(--au-gold-bright); }

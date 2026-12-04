@@ -14,10 +14,16 @@ public sealed class MapSubDistributorItemRow
     public string UomName { get; set; } = string.Empty;
     public DateTime? CreatedDate { get; set; }
 
+    /// <summary>False for a deactivated item (hidden from entry and import, kept because invoices use it).</summary>
+    public bool IsActive { get; set; } = true;
+
     /// <summary>The company item's stock UOM (conversion 1). The item may or may not have a row for it.</summary>
     public string? CompanyStockUomName { get; set; }
 
     public List<MapSubDistributorUomRow> Uoms { get; set; } = new();
+
+    /// <summary>Deactivated units of the item (kept because invoices use them). Not part of <see cref="Uoms"/>.</summary>
+    public List<string> InactiveUomNames { get; set; } = new();
 }
 
 public sealed class MapSubDistributorUomRow

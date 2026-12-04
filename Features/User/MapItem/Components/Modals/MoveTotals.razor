@@ -1,0 +1,31 @@
+@* Bottom bar of a move: lines ready and the invoice totals now → after. Styles: wwwroot/css/retire-dialog.css *@
+
+@{
+    var total = Units.Sum(u => u.Lines);
+    var ready = Units.Where(u => u.State == UnitMoveCard.UnitState.Ready).Sum(u => u.Lines);
+    var all = ready == total && Preview is { CanMove: true };
+}
+<div class="rd-totals">
+    <span>@(all ? "✓" : "⚠") <b>@ready of @total</b> lines ready</span>
+    <span class="rd-spacer"></span>
+    @if (all)
+    {
+        var diff = Preview!.AmountAfter - Preview.AmountBefore;
+        <span>
+            Invoice totals ₱@Preview.AmountBefore.ToString("N2") → <b>₱@Preview.AmountAfter.ToString("N2")</b>
+            @if (diff != 0m)
+            {
+                <span class="rd-up">@(diff > 0 ? "+" : "−")₱@Math.Abs(diff).ToString("N2")</span>
+            }
+        </span>
+    }
+    else
+    {
+        <span class="rd-muted">Totals show when every line can move.</span>
+    }
+</div>
+
+@code {
+    [Parameter] public IReadOnlyList<UnitMoveCard.Status> Units { get; set; } = Array.Empty<UnitMoveCard.Status>();
+    [Parameter] public TransferPreview? Preview { get; set; }
+}

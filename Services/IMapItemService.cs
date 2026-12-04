@@ -10,7 +10,7 @@ public interface IMapItemService
 {
     Task<List<string>> GetMapItemPrincipalsAsync(int userId, int subDistributorId, CancellationToken cancellationToken = default);
     Task<List<MapCompanyItemRow>> GetMapCompanyItemsAsync(int userId, int subDistributorId, string? principal, CompanyItemFilterMode filterMode = CompanyItemFilterMode.All, CancellationToken cancellationToken = default);
-    Task<List<MapSubDistributorItemRow>> GetMapSubDistributorItemsAsync(int userId, int subDistributorId, string? principal, bool includeAllSubDistributors = false, CancellationToken cancellationToken = default);
+    Task<List<MapSubDistributorItemRow>> GetMapSubDistributorItemsAsync(int userId, int subDistributorId, string? principal, bool includeAllSubDistributors = false, CancellationToken cancellationToken = default, bool inactiveOnly = false);
     Task<List<CompanyItemDropdownItem>> GetCompanyItemsForDropdownAsync(int userId, int subDistributorId, CancellationToken cancellationToken = default);
     Task<List<string>> GetCompanyItemUomsAsync(int companyItemId, CancellationToken cancellationToken = default);
     Task<ItemsUom?> GetSubdItemUomAsync(int subdItemId, CancellationToken cancellationToken = default);
@@ -18,6 +18,7 @@ public interface IMapItemService
     Task<bool> AddSubdItemAsync(SubdItem item, CancellationToken cancellationToken = default);
     Task<UpdateSubdItemResult> UpdateSubdItemAsync(SubdItem item, CancellationToken cancellationToken = default);
     Task<DeleteSubdItemResult> DeleteSubdItemAsync(int subdItemId, CancellationToken cancellationToken = default);
+    Task<UpdateSubdItemResult> SetSubdItemActiveAsync(int subdItemId, bool isActive, int currentUserId, CancellationToken cancellationToken = default);
     Task<bool> SubdItemCodeExistsAsync(int subDistributorId, string subdItemCode, int? excludeSubdItemId = null, CancellationToken cancellationToken = default);
     Task<bool> SaveSubdItemUomPricesAsync(int subdItemId, Dictionary<string, UomEntry> uomEntries, int currentUserId, CancellationToken cancellationToken = default, bool requireStockUom = true);
     Task<List<TemplateRow>> GetTemplateDataAsync(int subDistributorId, string? principal, CancellationToken cancellationToken = default);
@@ -121,13 +122,14 @@ public class MapItemService : IMapItemService
     }
 
 
-    public async Task<List<MapSubDistributorItemRow>> GetMapSubDistributorItemsAsync(int userId, int subDistributorId, string? principal, bool includeAllSubDistributors = false, CancellationToken cancellationToken = default)
+    public async Task<List<MapSubDistributorItemRow>> GetMapSubDistributorItemsAsync(int userId, int subDistributorId, string? principal, bool includeAllSubDistributors = false, CancellationToken cancellationToken = default, bool inactiveOnly = false)
     {
         await using var context = _contextFactory.CreateDbContext();
 
+        // Normally the active items; with inactiveOnly, the deactivated ones (kept because invoices still use them).
         var subdItemsQuery = context.SubdItems
             .AsNoTracking()
-            .Where(si => si.IsActive)
+            .Where(si => si.IsActive != inactiveOnly)
             .Where(si => si.SubDistributor.IsActive);
 
         if (!includeAllSubDistributors)
@@ -168,7 +170,8 @@ public class MapItemService : IMapItemService
                     ? uom.ConversionToBase
                     : (decimal?)null,
                 si.SubDistributor.SubdName,
-                si.CreatedDate
+                si.CreatedDate,
+                si.IsActive
             };
 
         if (subDistributorId > 0)
@@ -186,6 +189,15 @@ public class MapItemService : IMapItemService
             .OrderBy(item => item.SubdItemCode)
             .ThenBy(item => item.UomName)
             .ToListAsync(cancellationToken);
+
+        // Deactivated units, for the item table's "Has inactive UOM" filter.
+        var itemIds = results.Select(r => r.SubdItemId).Distinct().ToList();
+        var inactiveUoms = (await context.ItemsUoms
+                .AsNoTracking()
+                .Where(u => !u.IsActive && itemIds.Contains(u.SubdItemId))
+                .Select(u => new { u.SubdItemId, u.UomName })
+                .ToListAsync(cancellationToken))
+            .ToLookup(u => u.SubdItemId, u => u.UomName);
 
         // The stock UOM is found by name (company StockUomName + UOM synonyms), not stored.
         var matcher = await STTproject.Features.User.MapItem.Services.UomNameMatcher.LoadAsync(
@@ -222,6 +234,8 @@ public class MapItemService : IMapItemService
                     SubdName = first.SubdName,
                     CreatedDate = first.CreatedDate,
                     CompanyStockUomName = first.CompanyStockUomName,
+                    IsActive = first.IsActive,
+                    InactiveUomNames = inactiveUoms[group.Key].OrderBy(n => n).ToList(),
                     UomName = string.Join(", ", uoms.Select(u => u.UomName)),
                     Uoms = uoms
                 };
@@ -569,6 +583,36 @@ public class MapItemService : IMapItemService
             var baseMsg = ex.GetBaseException()?.Message ?? ex.Message;
             _logger?.LogError(ex, "Error deleting SubdItem {SubdItemId}: {Message}", subdItemId, baseMsg);
             return DeleteSubdItemResult.Failed($"Unable to delete the sub distributor item: {baseMsg}");
+        }
+    }
+
+    /// <summary>
+    /// Deactivates an item (its invoices keep pointing to it) or reactivates it. Reactivating is refused when an active
+    /// item of the same sub distributor now uses the same code.
+    /// </summary>
+    public async Task<UpdateSubdItemResult> SetSubdItemActiveAsync(int subdItemId, bool isActive, int currentUserId, CancellationToken cancellationToken = default)
+    {
+        await using var context = _contextFactory.CreateDbContext();
+        try
+        {
+            var existing = await context.SubdItems.FirstOrDefaultAsync(si => si.SubdItemId == subdItemId, cancellationToken);
+            if (existing is null) return UpdateSubdItemResult.NotFound();
+            if (existing.IsActive == isActive) return UpdateSubdItemResult.Success();
+
+            if (isActive && await SubdItemCodeExistsAsync(existing.SubDistributorId, existing.SubdItemCode, subdItemId, cancellationToken))
+                return UpdateSubdItemResult.InUse(
+                    $"Another active item already uses the code '{existing.SubdItemCode}'. Change or retire that item first.");
+
+            existing.IsActive = isActive;
+            existing.UpdatedBy = currentUserId > 0 ? currentUserId : existing.UpdatedBy;
+            existing.UpdatedDate = DateTime.UtcNow;
+            await context.SaveChangesAsync(cancellationToken);
+            return UpdateSubdItemResult.Success();
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "Error changing SubdItem {SubdItemId} active state", subdItemId);
+            return UpdateSubdItemResult.Failed(isActive ? "Unable to reactivate the item." : "Unable to deactivate the item.");
         }
     }
 
