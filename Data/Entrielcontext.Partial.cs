@@ -36,5 +36,11 @@ public partial class EntrielContext
             .WithMany(i => i.ImportErrorEvidences)
             .HasForeignKey(e => e.ImportErrorId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        // ---- Performance indexes (model only; this does NOT create them). IX_SalesInvoiceItem_SalesInvoiceId
+        //      was created by hand on the production database (FALCON). ----
+        modelBuilder.Entity<SalesInvoiceItem>()
+            .HasIndex(e => e.SalesInvoiceId, "IX_SalesInvoiceItem_SalesInvoiceId")
+            .IncludeProperties(e => e.Amount);
     }
 }

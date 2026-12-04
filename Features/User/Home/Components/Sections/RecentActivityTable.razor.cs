@@ -90,6 +90,14 @@ namespace STTproject.Features.User.Home.Components.Sections
                 return;
             }
 
+            // Prerender: show the "Loading…" row only. The rows (every invoice this encoder entered) are too large
+            // to carry over, so the live (interactive) instance loads them, once: loadedUserId is set below
+            // before the first await, so later parameter updates from Home return above.
+            if (!RendererInfo.IsInteractive)
+            {
+                return;
+            }
+
             loadedUserId = UserId;
             isLoadingData = true;
             using var _ = Visit?.Measure("Recent.OnParametersSet");

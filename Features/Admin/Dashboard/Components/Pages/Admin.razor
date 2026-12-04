@@ -130,11 +130,13 @@
     private string Sel(string key) => panel == key ? "sel" : "";
     private string On(string key) => panel == key ? "on" : "";
 
-    protected override void OnInitialized() => visit = Metrics.StartVisit("Admin");
-
-    protected override async Task OnParametersSetAsync()
+    // Runs once per component instance. The page has no parameters, so nothing re-triggers it.
+    // Prerendering and the live page are two separate instances: the prerender only checks access and
+    // shows the loading overlay; the dashboard data is loaded once, by the live (interactive) instance.
+    protected override async Task OnInitializedAsync()
     {
-        using var _ = visit?.Measure("Admin.OnParametersSet");
+        visit = Metrics.StartVisit("Admin");
+        using var _ = visit?.Measure("Admin.OnInitialized");
         isLoading = true;
 
         if (!UserContext.UserId.HasValue)
@@ -143,12 +145,19 @@
             return;
         }
 
+        // Access is checked against the database in both passes (the account must still be active and an
+        // admin; the cookie alone isn't enough). This is never carried over from the prerender.
         var userId = UserContext.UserId.Value;
         var user = await visit.TimeAsync("Admin.RoleCheck", () => HomeService.GetUserAsync(userId));
         if (user == null || !string.Equals(user.Role, "Admin", StringComparison.OrdinalIgnoreCase))
         {
             Navigation.NavigateTo("/home", forceLoad: true);
             return;
+        }
+
+        if (!RendererInfo.IsInteractive)
+        {
+            return; // prerender: keep the overlay; the live instance loads the data
         }
 
         await LoadAsync();
