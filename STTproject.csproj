@@ -8,6 +8,10 @@
   </PropertyGroup>
 
 <ItemGroup>
+  <InternalsVisibleTo Include="STTproject.Tests" />
+</ItemGroup>
+
+<ItemGroup>
   <Content Remove="Shared\Layout\AdminSideBar.razor" />
   <Compile Remove="STTproject.Tests\**" />
   <Content Remove="STTproject.Tests\**" />

@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Components;
 using STTproject.Data;
 using STTproject.Services;
+using STTproject.Services.Diagnostics;
 
 namespace STTproject.Features.User.Home.Components.Sections
 {
@@ -29,6 +30,10 @@ namespace STTproject.Features.User.Home.Components.Sections
 
         [Parameter]
         public int UserId { get; set; }
+
+        /// <summary>The page's performance-measurement visit (from Home), if any.</summary>
+        [CascadingParameter]
+        public PageVisit? Visit { get; set; }
 
         [Parameter]
         public List<SubDistributor> SubdList { get; set; } = new();
@@ -87,6 +92,7 @@ namespace STTproject.Features.User.Home.Components.Sections
 
             loadedUserId = UserId;
             isLoadingData = true;
+            using var _ = Visit?.Measure("Recent.OnParametersSet");
             try
             {
                 await ReloadRecentActivityAsync();
@@ -146,8 +152,9 @@ namespace STTproject.Features.User.Home.Components.Sections
 
         private async Task ReloadRecentActivityAsync()
         {
-            var batchTask = homeService.GetSalesInvoiceBatchRowsAsync(UserId);
-            var flatTask = homeService.GetSalesInvoiceFlatRowsAsync(UserId);
+            var userId = UserId;
+            var batchTask = Visit.TimeAsync("Recent.BatchRows", () => homeService.GetSalesInvoiceBatchRowsAsync(userId));
+            var flatTask = Visit.TimeAsync("Recent.FlatRows", () => homeService.GetSalesInvoiceFlatRowsAsync(userId));
             await Task.WhenAll(batchTask, flatTask);
 
             batchRows = batchTask.Result;

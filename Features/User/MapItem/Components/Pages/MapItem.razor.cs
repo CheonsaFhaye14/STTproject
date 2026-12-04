@@ -8,6 +8,7 @@ using STTproject.Features.User.MapItem.Services;
 using STTproject.Features.User.MapItem.Validators;
 using STTproject.Models;
 using STTproject.Services;
+using STTproject.Services.Diagnostics;
 using STTproject.Shared.Components.Forms;
 using STTproject.Shared.Helper;
 using PricingStructure = STTproject.Features.Admin.PriceIncrease.DTOs.PricingStructure;
@@ -369,6 +370,7 @@ namespace STTproject.Features.User.MapItem.Components.Pages
 
         async ValueTask IAsyncDisposable.DisposeAsync()
         {
+            visit?.Dispose();
             if (mapItemJsModule is not null)
             {
                 try
@@ -442,8 +444,16 @@ namespace STTproject.Features.User.MapItem.Components.Pages
             showDownloadTemplateModal ||
             showImportMapItemModal;
 
+        [Inject] private PageMetrics Metrics { get; set; } = default!;
+
+        // Performance measurement for this page visit.
+        private PageVisit? visit;
+
+        protected override void OnInitialized() => visit = Metrics.StartVisit("MapItem");
+
         protected override async Task OnParametersSetAsync()
         {
+            using var _ = visit?.Measure("MapItem.OnParametersSet");
             // Use semaphore to ensure only one OnParametersSetAsync execution at a time
             // This prevents concurrent DbContext access when parameters change rapidly
             if (!await onParametersSetLock.WaitAsync(0))
@@ -532,6 +542,8 @@ namespace STTproject.Features.User.MapItem.Components.Pages
         {
             if (firstRender)
             {
+                visit?.Mark("first interactive render");
+                using var _ = visit?.Measure("MapItem.FirstRender");
                 jsModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "/js/salesinvoice.js");
                 objRef = DotNetObjectReference.Create(this);
                 try

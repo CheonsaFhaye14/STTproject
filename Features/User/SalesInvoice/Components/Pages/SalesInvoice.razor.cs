@@ -7,6 +7,7 @@ using STTproject.Features.User.SalesInvoice.Components.Modals;
 using STTproject.Features.User.SalesInvoice.Services;
 using STTproject.Models;
 using STTproject.Services;
+using STTproject.Services.Diagnostics;
 using System.Text.Json;
 using STTproject.Features.Pricing;
 
@@ -610,6 +611,8 @@ public partial class SalesInvoice
     {
         if (firstRender)
         {
+            visit?.Mark("first interactive render");
+            using var _ = visit?.Measure("SalesInvoice.FirstRender");
             objRef = DotNetObjectReference.Create(this);
             try
             {
@@ -671,6 +674,7 @@ public partial class SalesInvoice
 
     public async ValueTask DisposeAsync()
     {
+        visit?.Dispose();
         if (jsModule != null)
         {
             try
@@ -716,8 +720,16 @@ public partial class SalesInvoice
     [Parameter]
     public int? InvoiceId { get; set; }
 
+    [Inject] private PageMetrics Metrics { get; set; } = default!;
+
+    // Performance measurement for this page visit.
+    private PageVisit? visit;
+
+    protected override void OnInitialized() => visit = Metrics.StartVisit("SalesInvoice");
+
     protected override async Task OnParametersSetAsync()
     {
+        using var _ = visit?.Measure("SalesInvoice.OnParametersSet");
         // Use semaphore to ensure only one OnParametersSetAsync execution at a time
         // This prevents concurrent DbContext access when parameters change rapidly
         if (!await onParametersSetLock.WaitAsync(0))

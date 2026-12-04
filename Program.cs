@@ -2,6 +2,8 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Components.Server.Circuits;
+using STTproject.Services.Diagnostics;
 using STTproject.Components;
 using STTproject.Data;
 using STTproject.Services;
@@ -57,10 +59,17 @@ builder.Services.AddCascadingAuthenticationState();
 // The ENTRIEL database runs at compatibility level 120 (SQL Server 2014). Without this, EF Core turns list filters
 // (ids.Contains(x.Id)) into OPENJSON ... WITH ([Value] int '$'), which level 120 rejects ("Incorrect syntax near '$'").
 // Raise the number only after the database's compatibility level is raised.
-builder.Services.AddDbContextFactory<EntrielContext>(options =>
+// Performance measurement: counts commands and SQL time per page visit, logs slow commands (text only, no parameter values).
+builder.Services.AddSingleton<QueryCounter>();
+builder.Services.AddSingleton<QueryCountingInterceptor>();
+builder.Services.AddScoped<PageMetrics>();
+builder.Services.AddScoped<CircuitHandler, CircuitIdHandler>();
+
+builder.Services.AddDbContextFactory<EntrielContext>((sp, options) =>
     options.UseSqlServer(
         builder.Configuration.GetConnectionString("DefaultConnection"),
-        sql => sql.UseCompatibilityLevel(120)));
+        sql => sql.UseCompatibilityLevel(120))
+    .AddInterceptors(sp.GetRequiredService<QueryCountingInterceptor>()));
 
 builder.Services.AddScoped<IHomeService, HomeService>();
 builder.Services.AddScoped<IMapItemService, MapItemService>();

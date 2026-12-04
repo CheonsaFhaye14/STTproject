@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Components.Web;
 using STTproject.Data;
 using STTproject.Services;
+using STTproject.Services.Diagnostics;
 
 namespace STTproject.Features.User.Home.Components.Pages
 {
@@ -15,8 +16,21 @@ namespace STTproject.Features.User.Home.Components.Pages
         protected bool isNavigating;
         protected string navigatingTitle = "Loading…";
 
+        // Performance measurement for this page visit; RecentActivityTable receives it as a cascading value.
+        protected PageVisit? visit;
+
+        protected override void OnInitialized() => visit = Metrics.StartVisit("Home");
+
+        protected override void OnAfterRender(bool firstRender)
+        {
+            if (firstRender) visit?.Mark("first interactive render");
+        }
+
+        public void Dispose() => visit?.Dispose();
+
         protected override async Task OnParametersSetAsync()
         {
+            using var _ = visit?.Measure("Home.OnParametersSet");
             if (!userContext.UserId.HasValue)
             {
                 Navigation.NavigateTo("/");
@@ -26,13 +40,13 @@ namespace STTproject.Features.User.Home.Components.Pages
             userid = userContext.UserId.Value;
             UserFullName = string.Empty;
 
-            var user = await homeService.GetUserAsync(userid);
+            var user = await visit.TimeAsync("Home.User", () => homeService.GetUserAsync(userid));
             if (user != null)
             {
                 UserFullName = user.FullName;
             }
 
-            subdList = await homeService.GetSubDistributorsAsync(userid);
+            subdList = await visit.TimeAsync("Home.Subds", () => homeService.GetSubDistributorsAsync(userid));
         }
 
         Task InputSalesInvoice(int subDistributorId) =>
