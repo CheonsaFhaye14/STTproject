@@ -151,7 +151,7 @@
         await ImportSalesInvoiceService.RecordCommitOutcomeAsync(importResult, commitResult);
 
         foreach (var prepared in toCommit)
-            prepared.Selected = !prepared.IsSaved;
+            prepared.Selected = !prepared.IsResolved;
 
         if (commitResult.HasIssues)
         {

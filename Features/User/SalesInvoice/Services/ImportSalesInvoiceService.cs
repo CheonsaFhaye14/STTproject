@@ -3,6 +3,7 @@ using System.Xml;
 using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
 using STTproject.Data;
+using STTproject.Features.Pricing;
 using STTproject.Features.User.SalesInvoice.DTOs;
 using STTproject.Features.User.SalesInvoice.Validators;
 using STTproject.Models;
@@ -283,12 +284,16 @@ public sealed class ImportSalesInvoiceService
 			return result;
 		}
 
+		var savedInvoices = await _salesInvoiceService.LoadSavedInvoicesAsync(
+			subDistributorId, parsedRows.Select(r => r.InvoiceCode ?? string.Empty), cancellationToken);
+
 		foreach (var invoiceGroup in parsedRows.GroupBy(row =>
-					string.Join("|",
-						(row.InvoiceCode ?? string.Empty).Trim().ToUpperInvariant(),
+					InvoiceGroupKey.Build(
+						row.InvoiceCode ?? string.Empty,
 						BuildCustomerGroupPart(row),
 						(row.OrderType ?? string.Empty).Trim().ToUpperInvariant(),
-						(row.SalesManName ?? string.Empty).Trim().ToUpperInvariant()),
+						(row.SalesManName ?? string.Empty).Trim().ToUpperInvariant(),
+						InvoiceGroupKey.Period(row.InvoiceDate)),
 					StringComparer.OrdinalIgnoreCase))
 		{
 			var invoiceRows = invoiceGroup.ToList();
@@ -301,6 +306,8 @@ public sealed class ImportSalesInvoiceService
 				GroupKey = invoiceGroup.Key,
 				OrderTypeKey = (invoiceRows[0].OrderType ?? string.Empty).Trim().ToUpperInvariant(),
 				SalesManKey = (invoiceRows[0].SalesManName ?? string.Empty).Trim().ToUpperInvariant(),
+				PeriodKey = InvoiceGroupKey.Period(invoiceRows[0].InvoiceDate),
+				SourceRows = invoiceRows.Select(r => r.Source).Distinct().ToList(),
 				Items = new List<InputItemModel>(),
 				Issues = new List<ImportSalesInvoiceIssue>(),
 				Selected = true
@@ -537,9 +544,6 @@ public sealed class ImportSalesInvoiceService
 						continue;
 					}
 
-					var unitPrice = row.IsFreeItem
-						? 0m
-						: await GetUnitPriceAsync(uom.ItemsUomId, firstRow.InvoiceDate);
 					var absoluteQuantity = Math.Abs(row.Quantity);
 
 					items.Add((new InputItemModel
@@ -551,7 +555,7 @@ public sealed class ImportSalesInvoiceService
 						ItemsUomId = uom.ItemsUomId,
 						UomName = uom.UomName,
 						Quantity = absoluteQuantity,
-						Amount = unitPrice * absoluteQuantity,
+						Amount = 0m,   // set by ApplyInvoicePrices
 						BilledAmount = row.NetAmount.HasValue ? Math.Abs(row.NetAmount.Value) : null,   // sign follows the order type later
 						IsFreeItem = row.IsFreeItem,
 						PriceSource = "Import",
@@ -575,49 +579,40 @@ public sealed class ImportSalesInvoiceService
 				// Company price on the invoice date.
 				var invoicePrices = await _salesInvoiceService.GetUomPricesAsync(
 					subDistributorId, firstRow.InvoiceDate, items.Select(e => e.Item.SubdItemId).Distinct(), cancellationToken);
-				var reportedPriceIssues = new HashSet<int>();
-
-				foreach (var (line, isFree) in items)
-				{
-					if (isFree) { line.Amount = 0m; continue; }
-
-					if (invoicePrices.TryGetValue(line.ItemsUomId, out var linePrice) && linePrice.IsPriced)
-					{
-						line.Amount = linePrice.AmountFor(line.Quantity, false);   // credit sign is applied when lines are aggregated
-
-						// The invoice is older than the item's first company price, so that first price was used.
-						if (linePrice.IsFallbackPrice && reportedPriceIssues.Add(line.ItemsUomId))
-						{
-							var since = linePrice.PriceEffectiveDate is { } d ? d.ToString("MMM d, yyyy", CultureInfo.InvariantCulture) : "a later date";
-							var note = $"SKU '{line.ItemCode}' ({line.UomName}) has no company price on {firstRow.InvoiceDate.ToString("MMM d, yyyy", CultureInfo.InvariantCulture)}, " +
-									   $"so its first price (from {since}) was used.";
-							if (!preparedInvoice.Warnings.Contains(note)) preparedInvoice.Warnings.Add(note);
-						}
-						continue;
-					}
-
-					line.Amount = 0m;
-					if (preparedInvoice.ItemChoices.Any(c => c.LineItemId == line.LineItemId)) continue;
-					if (!reportedPriceIssues.Add(line.ItemsUomId)) continue;
-
-					var source = line.SourceRows.FirstOrDefault();
-					var reason = linePrice?.Issue ?? "no company price on the invoice date";
-					var msg = $"SKU '{line.ItemCode}' ({line.UomName}) can't be priced: {reason}.";
-					preparedInvoice.Issues.Add(new ImportSalesInvoiceIssue(
-						source.RowNumber, invoiceNumber, msg, string.Empty, firstRowCustomerValue, "UOM", SheetIndex: source.SheetIndex));
-					result.AddError(source, invoiceNumber, msg, "UOM", value: line.ItemCode, context: line.UomName);
-				}
+				ApplyInvoicePrices(items, invoicePrices, preparedInvoice, result, invoiceNumber, firstRowCustomerValue, firstRow.InvoiceDate);
 
 				preparedInvoice.RawItems = items;
 				preparedInvoice.Items = BuildAggregatedItems(items, preparedInvoice.Invoice?.OrderType);
 
 				var validationErrors = await SalesInvoiceValidation.ValidateHeaderAsync(
-					preparedInvoice.Invoice!,
-					() => _salesInvoiceService.InvoiceNumberExistsAsync(preparedInvoice.Invoice!.InvoiceNumber, preparedInvoice.Invoice!.OrderType, preparedInvoice.Invoice!.SubdistributorId, preparedInvoice.Invoice!.CustomerId, preparedInvoice.Invoice!.SalesManName, 0, cancellationToken));
+					preparedInvoice.Invoice!, () => Task.FromResult(false));
 
-				if (validationErrors.Count > 0 && preparedInvoice.CustomerChoice is { } pendingCustomer)
+				var duplicate = await ApplyDuplicateCheckAsync(preparedInvoice, validationErrors, savedInvoices, cancellationToken);
+
+				if (validationErrors.Count == 0 && duplicate.Kind == DuplicateKind.AlreadyImported)
+				{
+					preparedInvoice.MarkAlreadyImported(duplicate.Saved!.SalesInvoiceId, duplicate.Saved.SalesInvoiceDate, duplicate.Message);
+					result.PreparedInvoices.Add(preparedInvoice);
+					continue;
+				}
+
+				if (duplicate.IsBlocking)
+					preparedInvoice.DuplicateConflict = duplicate;
+
+				if (validationErrors.Count > 0 && !duplicate.IsBlocking && preparedInvoice.CustomerChoice is { } pendingCustomer)
 				{
 					pendingCustomer.ValidationMessage = string.Join(" ", validationErrors.Values);
+					result.PreparedInvoices.Add(preparedInvoice);
+					continue;
+				}
+
+				// Not an error: the user can select it to replace the saved invoice's lines with the file's.
+				if (duplicate.Kind == DuplicateKind.ChangedCopy
+					&& validationErrors.Count == 1
+					&& validationErrors.ContainsKey(SalesInvoiceValidation.Header.InvoiceNumber.Key)
+					&& preparedInvoice.Issues.Count == 0
+					&& preparedInvoice.CustomerChoice is null)
+				{
 					result.PreparedInvoices.Add(preparedInvoice);
 					continue;
 				}
@@ -628,6 +623,10 @@ public sealed class ImportSalesInvoiceService
 					var loggedErrors = validationErrors
 						.Where(e => e.Key != SalesInvoiceValidation.Header.SalesManName.Key)
 						.ToDictionary(e => e.Key, e => e.Value);
+					var onlyDuplicate = loggedErrors.Count == 1
+						&& duplicate.Kind != DuplicateKind.New
+						&& loggedErrors.ContainsKey(SalesInvoiceValidation.Header.InvoiceNumber.Key);
+					var loggedCode = onlyDuplicate ? duplicate.Code ?? ImportRowErrorAggregator.InvoiceDuplicateCode : ImportErrorTypes.InvoiceHeaderInvalid;
 					if (loggedErrors.Count > 0)
 					{
 						preparedInvoice.Issues.Add(new ImportSalesInvoiceIssue(
@@ -636,7 +635,8 @@ public sealed class ImportSalesInvoiceService
 							string.Join(" ", loggedErrors.Values),
 							string.Empty,
 							string.Empty,
-							SheetIndex: firstRow.SheetIndex));
+							SheetIndex: firstRow.SheetIndex,
+							Code: onlyDuplicate ? loggedCode : null));
 					}
 					if (validationErrors.ContainsKey(SalesInvoiceValidation.Header.SalesManName.Key))
 					{
@@ -654,12 +654,8 @@ public sealed class ImportSalesInvoiceService
 					if (loggedErrors.Count > 0)
 					{
 						var loggedMsg = string.Join(" ", loggedErrors.Values);
-						// A duplicate invoice number on its own is the rule working as intended.
-						var onlyDuplicate = loggedErrors.Count == 1
-							&& loggedErrors.TryGetValue(SalesInvoiceValidation.Header.InvoiceNumber.Key, out var existsMessage)
-							&& existsMessage == SalesInvoiceValidation.InvoiceNumberExistsMessage;
 						result.AddError(firstRow.Source, invoiceNumber, loggedMsg,
-							code: onlyDuplicate ? ImportRowErrorAggregator.InvoiceDuplicateCode : ImportErrorTypes.InvoiceHeaderInvalid, value: loggedMsg);
+							code: loggedCode, value: onlyDuplicate ? invoiceNumber : loggedMsg);
 					}
 					result.PreparedInvoices.Add(preparedInvoice);
 					continue;
@@ -695,27 +691,42 @@ public sealed class ImportSalesInvoiceService
 	{
 		if (importResult?.ImportBatchId is not int batchId) return;
 
-		var saved = importResult.PreparedInvoices.Count(p => p.IsSaved);
-		if (saved == 0)
-		{
-			if (commitResult is { ImportedInvoiceCount: 0 } && commitResult.Issues.Count > 0)
-				await _importLog.CompleteBatchAsync(batchId, ImportBatchStatus.Failed,
-					onlyIfCurrentStatus: new[] { ImportBatchStatus.Prepared }, cancellationToken: cancellationToken);
-			return;
-		}
+		var status = DecideCommitOutcome(importResult, commitResult);
+		if (status is null) return;
 
-		var everything = saved == importResult.PreparedInvoices.Count && !importResult.HasSkippedSheets;
 		await _importLog.CompleteBatchAsync(
 			batchId,
-			everything ? ImportBatchStatus.Committed : ImportBatchStatus.PartiallyCommitted,
-			onlyIfCurrentStatus: new[] { ImportBatchStatus.Prepared, ImportBatchStatus.PartiallyCommitted, ImportBatchStatus.Failed },
+			status,
+			onlyIfCurrentStatus: status == ImportBatchStatus.Failed
+				? new[] { ImportBatchStatus.Prepared }
+				: new[] { ImportBatchStatus.Prepared, ImportBatchStatus.PartiallyCommitted, ImportBatchStatus.Failed },
 			cancellationToken: cancellationToken);
+	}
+
+	internal static string? DecideCommitOutcome(ImportSalesInvoiceResult importResult, ImportSalesInvoiceResult? commitResult)
+	{
+		var resolved = importResult.PreparedInvoices.Count(p => p.IsResolved);
+		var saved = importResult.PreparedInvoices.Count(p => p.IsSaved);
+
+		if (saved == 0)
+		{
+			if (resolved > 0 && resolved == importResult.PreparedInvoices.Count && !importResult.HasSkippedSheets)
+				return ImportBatchStatus.Committed;   // everything was already imported
+
+			return commitResult is { ImportedInvoiceCount: 0, AlreadyImportedInvoiceCount: 0 } && commitResult.Issues.Count > 0
+				? ImportBatchStatus.Failed
+				: null;
+		}
+
+		var everything = resolved == importResult.PreparedInvoices.Count && !importResult.HasSkippedSheets;
+		return everything ? ImportBatchStatus.Committed : ImportBatchStatus.PartiallyCommitted;
 	}
 
 	// Call when the user closes the results screen.
 	public Task RecordResultsClosedAsync(ImportSalesInvoiceResult? importResult, CancellationToken cancellationToken = default)
 		=> importResult?.ImportBatchId is int batchId
-			? _importLog.CompleteBatchAsync(batchId, ImportBatchStatus.Cancelled,
+			? _importLog.CompleteBatchAsync(batchId,
+				DecideCommitOutcome(importResult, null) == ImportBatchStatus.Committed ? ImportBatchStatus.Committed : ImportBatchStatus.Cancelled,
 				onlyIfCurrentStatus: new[] { ImportBatchStatus.Prepared }, cancellationToken: cancellationToken)
 			: Task.CompletedTask;
 
@@ -848,23 +859,140 @@ public sealed class ImportSalesInvoiceService
 	public async Task<string?> ValidateInvoiceHeaderAsync(PreparedInvoice prepared, CancellationToken cancellationToken = default)
 	{
 		var invoice = prepared.Invoice;
-		var errors = await SalesInvoiceValidation.ValidateHeaderAsync(
-			invoice,
-			() => _salesInvoiceService.InvoiceNumberExistsAsync(
-				invoice.InvoiceNumber, invoice.OrderType, invoice.SubdistributorId,
-				invoice.CustomerId, invoice.SalesManName, 0, cancellationToken));
+		var errors = await SalesInvoiceValidation.ValidateHeaderAsync(invoice, () => Task.FromResult(false));
+
+		if (!string.IsNullOrWhiteSpace(invoice.InvoiceNumber))
+		{
+			var duplicate = await ClassifyAgainstSavedAsync(invoice, prepared.Items, cancellationToken);
+			if (duplicate.Kind != DuplicateKind.New)
+				errors[SalesInvoiceValidation.Header.InvoiceNumber.Key] = duplicate.Message ?? SalesInvoiceValidation.InvoiceNumberExistsMessage;
+		}
+
 		return errors.Count > 0 ? string.Join(" ", errors.Values) : null;
 	}
-	private static List<ErroredRowInfo> FindBlockingRows(
+
+	// Live lookup: used after a customer pick and at commit, where the data must be current.
+	private Task<DuplicateClassification> ClassifyAgainstSavedAsync(InputInvoiceModel invoice, IEnumerable<InputItemModel> items, CancellationToken cancellationToken)
+		=> ClassifyAgainstSavedAsync(invoice, invoice.CustomerId, items, null, cancellationToken);
+
+	private async Task<DuplicateClassification> ClassifyAgainstSavedAsync(
+		InputInvoiceModel invoice, int customerId, IEnumerable<InputItemModel> items, SavedInvoiceIndex? preloaded, CancellationToken cancellationToken)
+	{
+		var lines = items.Select(ComparableLine.From).ToList();
+		var matches = preloaded is not null
+			? preloaded.Find(invoice.InvoiceNumber, invoice.OrderType, customerId, SalesInvoiceService.NormalizeSalesMan(invoice.SalesManName))
+			: await _salesInvoiceService.FindExistingInvoicesAsync(
+				invoice.InvoiceNumber, invoice.OrderType, invoice.SubdistributorId, customerId, invoice.SalesManName, cancellationToken);
+
+		var result = matches.Count == 0
+			? DuplicateClassification.New
+			: DuplicateClassifier.Classify(invoice.InvoiceDate, lines, matches, string.Empty);
+
+		return result;
+	}
+
+	private async Task<DuplicateClassification> ApplyDuplicateCheckAsync(
+		PreparedInvoice prepared, Dictionary<string, string> validationErrors, SavedInvoiceIndex savedInvoices, CancellationToken cancellationToken)
+	{
+		var invoice = prepared.Invoice;
+		if (invoice is null || string.IsNullOrWhiteSpace(invoice.InvoiceNumber) || invoice.CustomerId <= 0)
+			return DuplicateClassification.New;
+
+		var duplicate = await ClassifyAgainstSavedAsync(invoice, invoice.CustomerId, prepared.Items, savedInvoices, cancellationToken);
+		var key = SalesInvoiceValidation.Header.InvoiceNumber.Key;
+
+		if (duplicate is { Kind: DuplicateKind.ChangedCopy, Saved: { } saved } && prepared.CustomerChoice is null or { IsConfirmed: true })
+			duplicate = await ResolveItemPicksAgainstSavedAsync(prepared, invoice, saved, duplicate, savedInvoices, cancellationToken);
+
+		if (prepared.CustomerChoice is { IsConfirmed: false } choice && choice.Candidates.Count > 1)
+		{
+			var results = new List<(CustomerCandidateOption Candidate, DuplicateClassification Result)>();
+			foreach (var candidate in choice.Candidates)
+				results.Add((candidate, candidate.CustomerId == invoice.CustomerId
+					? duplicate
+					: await ClassifyAgainstSavedAsync(invoice, candidate.CustomerId, prepared.Items, savedInvoices, cancellationToken)));
+
+			if (DuplicateClassifier.SingleAlreadyImported(results) is { } match)
+			{
+				invoice.CustomerId = match.CustomerId;
+				invoice.CustomerCode = match.CustomerCode;
+				invoice.CustomerName = match.CustomerName;
+				invoice.CustomerType = match.CustomerType ?? string.Empty;
+				invoice.CustomerAddress = match.Address ?? string.Empty;
+				return results.First(r => ReferenceEquals(r.Candidate, match)).Result;
+			}
+
+			// Ambiguous, or some customer is free of conflicts: it stays a normal customer decision.
+			if (!results.All(r => r.Result.IsBlocking)) return DuplicateClassification.New;
+		}
+
+		if (duplicate.IsBlocking)
+			validationErrors[key] = duplicate.Message!;
+
+		return duplicate;
+	}
+	// Same rule as an ambiguous customer: if picking the products the saved invoice uses makes the
+	// invoice identical to it, it is already imported. Either way a product found on the saved invoice is the pick.
+	private async Task<DuplicateClassification> ResolveItemPicksAgainstSavedAsync(
+		PreparedInvoice prepared, InputInvoiceModel invoice, SavedInvoiceSnapshot saved, DuplicateClassification duplicate,
+		SavedInvoiceIndex savedInvoices, CancellationToken cancellationToken)
+	{
+		var picks = new List<(PendingItemChoice Choice, ItemCandidateOption Candidate)>();
+		foreach (var choice in prepared.ItemChoices.Where(c => !c.IsConfirmed))
+		{
+			var onSaved = choice.Candidates
+				.Where(c => saved.Lines.Any(l => l.SubdItemId == c.SubdItemId && l.ItemsUomId == c.ItemsUomId))
+				.ToList();
+			if (onSaved.Count == 1) picks.Add((choice, onSaved[0]));
+		}
+		if (picks.Count == 0) return duplicate;
+
+		foreach (var (choice, candidate) in picks)
+		{
+			choice.Select(candidate);
+			ApplyItemCandidate(prepared, choice, candidate);
+		}
+
+		var again = await ClassifyAgainstSavedAsync(invoice, invoice.CustomerId, prepared.Items, savedInvoices, cancellationToken);
+		if (again.Kind == DuplicateKind.AlreadyImported)
+		{
+			foreach (var choice in prepared.ItemChoices) choice.Confirm();
+			return again;
+		}
+
+		// Still different (qty, free, unit, lines): the saved invoice settles which product each SKU is,
+		// so those picks are decided; the rest is an update the user can choose.
+		foreach (var (choice, _) in picks) choice.Confirm();
+		return again.Kind == DuplicateKind.ChangedCopy ? again : duplicate;
+	}
+
+	public static void ApplyItemCandidate(PreparedInvoice prepared, PendingItemChoice choice, ItemCandidateOption candidate)
+	{
+		foreach (var raw in prepared.RawItems.Where(r => r.Item.LineItemId == choice.LineItemId))
+		{
+			raw.Item.SubdItemId = candidate.SubdItemId;
+			raw.Item.ItemCode = candidate.SubdItemCode;
+			raw.Item.ItemName = candidate.ItemName;
+			raw.Item.ItemsUomId = candidate.ItemsUomId;
+			raw.Item.UomName = candidate.UomName;
+			raw.Item.Amount = (raw.IsFreeItem ? 0m : candidate.UnitPrice) * raw.Item.Quantity;
+		}
+
+		prepared.Items = BuildAggregatedItems(prepared.RawItems, prepared.Invoice?.OrderType);
+	}
+
+	internal static List<ErroredRowInfo> FindBlockingRows(
 		IReadOnlyList<ErroredRowInfo> erroredRows, string invoiceCode, ImportedInvoiceRow groupFirstRow)
 	{
 		var code = invoiceCode.Trim();
 		var customerKey = groupFirstRow.ResolvedCustomerId.ToString(CultureInfo.InvariantCulture);
 		var orderKey = (groupFirstRow.OrderType ?? string.Empty).Trim().ToUpperInvariant();
 		var salesKey = (groupFirstRow.SalesManName ?? string.Empty).Trim().ToUpperInvariant();
+		var period = InvoiceGroupKey.Period(groupFirstRow.InvoiceDate);
 
 		return erroredRows
 			.Where(e => string.Equals(e.InvoiceCode, code, StringComparison.OrdinalIgnoreCase))
+			.Where(e => e.Period.Length == 0 || period.Length == 0 || e.Period == period)
 			.Where(e => e.HeaderUnresolved
 				|| ((e.CustomerKey.Length == 0 || e.CustomerKey == customerKey)
 					&& (e.OrderType.Length == 0 || e.OrderType == orderKey)
@@ -897,6 +1025,50 @@ public sealed class ImportSalesInvoiceService
 	{
 		var sheets = rows.Select(r => r.SheetIndex).Distinct().Take(2).ToList();
 		return sheets.Count == 1 ? sheets[0] : null;
+	}
+
+	// Sets every line's Amount from the company price on the invoice date; unpriced lines get 0 and an issue.
+	internal static void ApplyInvoicePrices(
+		List<(InputItemModel Item, bool IsFreeItem)> items,
+		IReadOnlyDictionary<int, UomPriceInfo> invoicePrices,
+		PreparedInvoice preparedInvoice,
+		ImportSalesInvoiceResult result,
+		string invoiceNumber,
+		string customerValue,
+		DateOnly invoiceDate)
+	{
+		var reportedPriceIssues = new HashSet<int>();
+
+		foreach (var (line, isFree) in items)
+		{
+			if (isFree) { line.Amount = 0m; continue; }
+
+			if (invoicePrices.TryGetValue(line.ItemsUomId, out var linePrice) && linePrice.IsPriced)
+			{
+				line.Amount = linePrice.AmountFor(line.Quantity, false);   // credit sign is applied when lines are aggregated
+
+				// The invoice is older than the item's first company price, so that first price was used.
+				if (linePrice.IsFallbackPrice && reportedPriceIssues.Add(line.ItemsUomId))
+				{
+					var since = linePrice.PriceEffectiveDate is { } d ? d.ToString("MMM d, yyyy", CultureInfo.InvariantCulture) : "a later date";
+					var note = $"SKU '{line.ItemCode}' ({line.UomName}) has no company price on {invoiceDate.ToString("MMM d, yyyy", CultureInfo.InvariantCulture)}, " +
+							   $"so its first price (from {since}) was used.";
+					if (!preparedInvoice.Warnings.Contains(note)) preparedInvoice.Warnings.Add(note);
+				}
+				continue;
+			}
+
+			line.Amount = 0m;
+			if (preparedInvoice.ItemChoices.Any(c => c.LineItemId == line.LineItemId)) continue;
+			if (!reportedPriceIssues.Add(line.ItemsUomId)) continue;
+
+			var source = line.SourceRows.FirstOrDefault();
+			var reason = linePrice?.Issue ?? "no company price on the invoice date";
+			var msg = $"SKU '{line.ItemCode}' ({line.UomName}) can't be priced: {reason}.";
+			preparedInvoice.Issues.Add(new ImportSalesInvoiceIssue(
+				source.RowNumber, invoiceNumber, msg, string.Empty, customerValue, "UOM", SheetIndex: source.SheetIndex));
+			result.AddError(source, invoiceNumber, msg, "UOM", value: line.ItemCode, context: line.UomName);
+		}
 	}
 
 	public static List<InputItemModel> BuildAggregatedItems(List<(InputItemModel Item, bool IsFreeItem)> rawItems, string? orderType)
@@ -940,7 +1112,7 @@ public sealed class ImportSalesInvoiceService
 
 		if (target.Invoice is null || source.Invoice is null)
 			return $"Invoice '{source.InvoiceNumber}' cannot be combined with its other rows because one copy is incomplete.";
-		if (target.IsSaved || source.IsSaved)
+		if (target.IsResolved || source.IsResolved)
 			return $"Invoice '{source.InvoiceNumber}' is already saved.";
 		if (target.Issues.Count > 0 || source.Issues.Count > 0)
 			return $"Invoice '{source.InvoiceNumber}' appears in several rows and one of them has errors. Fix the file and re-upload.";
@@ -949,6 +1121,8 @@ public sealed class ImportSalesInvoiceService
 
 		target.RawItems.AddRange(source.RawItems);
 		target.Items = BuildAggregatedItems(target.RawItems, target.Invoice.OrderType);
+		target.SourceRows = target.SourceRows.Concat(source.SourceRows).Distinct()
+			.OrderBy(k => k.SheetIndex).ThenBy(k => k.RowNumber).ToList();
 		target.ItemChoices.AddRange(source.ItemChoices);
 		if (source.CustomerChoice is { } sc && !sc.Source.IsEmpty)
 			target.MergedCustomerSources.Add(sc.Source);
@@ -973,15 +1147,67 @@ public sealed class ImportSalesInvoiceService
 			var firstItem = p.Items.FirstOrDefault();
 			// A source row, or the file as a whole when the item has none.
 			var source = firstItem?.SourceRows.FirstOrDefault() ?? default;
-			p.Issues.Add(new ImportSalesInvoiceIssue(source.RowNumber, p.InvoiceNumber, msg, string.Empty, string.Empty, SheetIndex: source.SheetIndex));
+			p.Issues.Add(new ImportSalesInvoiceIssue(source.RowNumber, p.InvoiceNumber, msg, string.Empty, string.Empty, SheetIndex: source.SheetIndex, Code: code));
 			result.AddError(source, p.InvoiceNumber, msg, code: code, value: value);
 			p.IsSaved = false;
 			p.SaveErrorMessage = msg;
 		}
 
+		// Replaces a saved invoice's lines with the file's, only if it is still exactly as it was when the file was checked.
+		async Task UpdateSavedInvoiceAsync(PreparedInvoice p)
+		{
+			var checkedSaved = p.DuplicateConflict!.Saved!;
+			try
+			{
+				var live = await ClassifyAgainstSavedAsync(p.Invoice!, p.Items, cancellationToken);
+				if (live.Kind == DuplicateKind.AlreadyImported && live.Saved!.SalesInvoiceId == checkedSaved.SalesInvoiceId)
+				{
+					p.Issues.RemoveAll(i => i.Code == ImportErrorTypes.InvoiceChangedCopy);
+					p.DuplicateConflict = null;
+					p.MarkAlreadyImported(live.Saved.SalesInvoiceId, live.Saved.SalesInvoiceDate, live.Message);
+					result.AlreadyImportedInvoiceCount++;
+					return;
+				}
+
+				if (live.Kind != DuplicateKind.ChangedCopy || live.Saved is null || !InvoiceComparer.SameSaved(checkedSaved, live.Saved))
+				{
+					FailInvoice(p, "The saved invoice changed after the file was checked, so it was not updated. Check the file again.",
+						ImportErrorTypes.InvoiceSaveFailed, p.InvoiceNumber);
+					return;
+				}
+
+				var save = await _salesInvoiceService.SaveInvoiceAsync(p.Invoice!, p.Items, checkedSaved.SalesInvoiceId, currentUserId, cancellationToken);
+				if (!save.IsSaved)
+				{
+					FailInvoice(p, save.ErrorMessage ?? $"Saved invoice '{p.InvoiceNumber}' could not be updated.", ImportErrorTypes.InvoiceSaveFailed, p.InvoiceNumber);
+					return;
+				}
+
+				p.MarkUpdatedSaved(checkedSaved.SalesInvoiceId);
+				result.UpdatedInvoiceCount++;
+				_logger.LogInformation("Import updated saved sales invoice {SalesInvoiceId} ({InvoiceNumber}) from the file for user {UserId}.",
+					checkedSaved.SalesInvoiceId, p.InvoiceNumber, currentUserId);
+			}
+			catch (Exception ex) when (ex is not OperationCanceledException)
+			{
+				_logger.LogError(ex, "Unexpected error updating saved sales invoice {InvoiceNumber}.", p.InvoiceNumber);
+				FailInvoice(p, $"Unexpected error while updating invoice '{p.InvoiceNumber}': {ex.GetBaseException().Message}",
+					ImportErrorTypes.UnexpectedCommitError, p.InvoiceNumber);
+			}
+		}
+
 		foreach (var prepared in preparedInvoices)
 		{
-			if (prepared is null || !prepared.Selected)
+			if (prepared is null)
+				continue;
+
+			if (prepared.Selected && prepared.IsSavedInvoiceUpdate)
+			{
+				await UpdateSavedInvoiceAsync(prepared);
+				continue;
+			}
+
+			if (!prepared.Selected)
 				continue;
 
 			if (!prepared.IsReadyToCommit)
@@ -1006,6 +1232,30 @@ public sealed class ImportSalesInvoiceService
 
 				if (saveResult.IsDuplicate)
 				{
+					var duplicate = DuplicateClassification.New;
+					try
+					{
+						duplicate = await ClassifyAgainstSavedAsync(prepared.Invoice!, prepared.Items, cancellationToken);
+					}
+					catch (Exception ex) when (ex is not OperationCanceledException)
+					{
+						_logger.LogWarning(ex, "Could not re-check duplicate sales invoice {InvoiceNumber}.", prepared.InvoiceNumber);
+					}
+
+					if (duplicate.Kind == DuplicateKind.AlreadyImported)
+					{
+						prepared.MarkAlreadyImported(duplicate.Saved!.SalesInvoiceId, duplicate.Saved.SalesInvoiceDate, duplicate.Message);
+						result.AlreadyImportedInvoiceCount++;
+						continue;
+					}
+
+					if (duplicate.IsBlocking)
+					{
+						prepared.DuplicateConflict = duplicate;
+						FailInvoice(prepared, duplicate.Message!, duplicate.Code!, prepared.InvoiceNumber);
+						continue;
+					}
+
 					FailInvoice(prepared, $"Sales invoice '{prepared.InvoiceNumber}' already exists for this order type, customer and salesman.",
 						ImportRowErrorAggregator.InvoiceDuplicateCode, prepared.InvoiceNumber);
 					continue;
@@ -1203,6 +1453,8 @@ public sealed class ImportSalesInvoiceService
 			decimal? netAmountValue = null;
 			if (hasNetAmountColumn && netAmountCell != null && TryGetDecimal(netAmountCell, out var parsedNet))
 				netAmountValue = parsedNet;
+			if (hasNetAmountColumn)
+				result.NetAmountByRow[new SourceRowKey(sheetIndex, rowNumber)] = netAmountValue;
 
 			string normalizedOrderType;
 
@@ -1288,12 +1540,14 @@ public sealed class ImportSalesInvoiceService
 					: customerKey; var orderKey = finalOrderType.Trim().ToUpperInvariant();
 				var salesKey = (salesManName ?? string.Empty).Trim().ToUpperInvariant();
 
-				result.ErroredRows.Add(new ErroredRowInfo(
-					rowNumber, code, customerKey, orderKey, salesKey, headerProblem is not null, headerProblem, sheetIndex));
+				var period = InvoiceGroupKey.Period(invoiceDate);
 
-				if (headerProblem is null && orderKey.Length > 0)
+				result.ErroredRows.Add(new ErroredRowInfo(
+					rowNumber, code, customerKey, orderKey, salesKey, headerProblem is not null, headerProblem, sheetIndex, period));
+
+				if (headerProblem is null && orderKey.Length > 0 && period.Length > 0)
 				{
-					var groupKey = string.Join("|", code.ToUpperInvariant(), groupCustomerPart, orderKey, salesKey);
+					var groupKey = InvoiceGroupKey.Build(code, groupCustomerPart, orderKey, salesKey, period);
 					for (var i = issueStart; i < result.Issues.Count; i++)
 						result.Issues[i] = result.Issues[i] with { GroupKey = groupKey };
 				}
@@ -1645,7 +1899,7 @@ public sealed class ImportSalesInvoiceService
 		return decimal.TryParse(text, NumberStyles.Number | NumberStyles.AllowCurrencySymbol | NumberStyles.AllowLeadingSign | NumberStyles.AllowParentheses, CultureInfo.CurrentCulture, out value);
 	}
 
-	private static bool TryGetDateOnly(IXLCell cell, out DateOnly date, string? dateFormat = null)
+	internal static bool TryGetDateOnly(IXLCell cell, out DateOnly date, string? dateFormat = null)
 	{
 		if (cell.HasFormula)
 		{

@@ -35,6 +35,8 @@ namespace STTproject.Features.Admin.ImportErrors.DTOs
             ["InvoiceHeaderInvalid"] = "Invalid invoice header",
             ["QuantityInvalid"] = "Invalid quantity",
             ["RequiredSheetMissing"] = "Required sheet missing",
+            ["InvoiceChangedCopy"] = "Invoice already saved with different details",
+            ["InvoiceNumberReused"] = "Invoice number already used in another month",
         };
 
         private static readonly Dictionary<string, string> Fields = new(StringComparer.OrdinalIgnoreCase)

@@ -1,6 +1,8 @@
 using System.Globalization;
 using STTproject.Models;
 using STTproject.Features.Admin.ImportTemplate.Services;
+using STTproject.Features.User.SalesInvoice.Validators;
+using STTproject.Services;
 
 namespace STTproject.Features.User.SalesInvoice.DTOs;
 
@@ -21,15 +23,52 @@ public sealed class PreparedInvoice
     public PendingCustomerChoice? CustomerChoice { get; set; }
     public string OrderTypeKey { get; set; } = string.Empty;
     public string SalesManKey { get; set; } = string.Empty;
+    public string PeriodKey { get; set; } = string.Empty;
     public List<CustomerSource> MergedCustomerSources { get; } = new();
-    public string BuildGroupKey(int customerId) => string.Join("|",
-        InvoiceNumber.Trim().ToUpperInvariant(),
+    public List<SourceRowKey> SourceRows { get; set; } = new();
+    public string BuildGroupKey(int customerId) => InvoiceGroupKey.Build(
+        InvoiceNumber,
         customerId.ToString(CultureInfo.InvariantCulture),
-        OrderTypeKey, SalesManKey);
+        OrderTypeKey, SalesManKey, PeriodKey);
     public bool HasUnresolvedDecisions =>
         ItemChoices.Any(c => !c.IsConfirmed) || CustomerChoice is { IsConfirmed: false };
     public bool HasErrors => Issues.Count > 0;
-    public bool IsReadyToCommit => !IsSaved && !HasErrors && !HasUnresolvedDecisions;
+
+    public int? AlreadyImportedId { get; set; }
+    public string? AlreadyImportedMessage { get; set; }
+    public DateOnly? AlreadyImportedDate { get; set; }
+    public bool IsAlreadyImported => AlreadyImportedId is not null;
+
+    // The saved invoice this one conflicts with (changed copy or reused number), for showing the difference.
+    public DuplicateClassification? DuplicateConflict { get; set; }
+
+    // A changed copy with nothing else wrong: committing it replaces the saved invoice's lines with the file's.
+    public bool IsSavedInvoiceUpdate =>
+        !IsResolved && !HasErrors && DuplicateConflict is { Kind: DuplicateKind.ChangedCopy, Saved: not null };
+
+    public int? UpdatedSavedInvoiceId { get; set; }
+
+    public void MarkUpdatedSaved(int salesInvoiceId)
+    {
+        Issues.RemoveAll(i => i.Code == ImportErrorTypes.InvoiceChangedCopy);
+        DuplicateConflict = null;
+        UpdatedSavedInvoiceId = salesInvoiceId;
+        IsSaved = true;
+        SaveErrorMessage = null;
+        Selected = false;
+    }
+
+    public bool IsResolved => IsSaved || IsAlreadyImported;
+
+    public bool IsReadyToCommit => !IsSaved && !IsAlreadyImported && !HasErrors && !HasUnresolvedDecisions;
+
+    public void MarkAlreadyImported(int salesInvoiceId, DateOnly? savedDate, string? message)
+    {
+        AlreadyImportedId = salesInvoiceId;
+        AlreadyImportedDate = savedDate;
+        AlreadyImportedMessage = message;
+        Selected = false;
+    }
     public bool TrySetSelected(bool value)
     {
         if (value && !IsReadyToCommit) { Selected = false; return false; }
@@ -55,9 +94,12 @@ public sealed class ImportSalesInvoiceResult
     public List<string> FileWarnings { get; } = new();
     public List<PreparedInvoice> PreparedInvoices { get; } = new();
     public int ImportedInvoiceCount { get; set; }
+    public int AlreadyImportedInvoiceCount { get; set; }
+    public int UpdatedInvoiceCount { get; set; }
     public int ImportedRowCount { get; set; }
     public List<ImportSalesInvoiceIssue> Issues { get; } = new();
     public Dictionary<SourceRowKey, Dictionary<string, string?>> RawValuesByRow { get; } = new();
+    public Dictionary<SourceRowKey, decimal?> NetAmountByRow { get; } = new();
     public List<ErroredRowInfo> ErroredRows { get; } = new();
 
     // Everything specific to one worksheet that was read, keyed by its position in the workbook.
@@ -180,7 +222,8 @@ public sealed record ErroredRowInfo(
     string SalesMan,
     bool HeaderUnresolved,
     string? HeaderProblem,
-    int SheetIndex = 0)
+    int SheetIndex = 0,
+    string Period = "")
 {
     public SourceRowKey Source => new(SheetIndex, RowNumber);
 }

@@ -59,6 +59,8 @@ public static class ImportErrorTypes
     public const string InvoiceHeaderInvalid = "InvoiceHeaderInvalid";
     // A row whose salesman name is blank.
     public const string SalesmanMissing = "SalesmanMissing";
+    public const string InvoiceChangedCopy = "InvoiceChangedCopy";
+    public const string InvoiceNumberReused = "InvoiceNumberReused";
     public const string UnexpectedPrepareError = "UnexpectedPrepareError";
 
     // Phase 8: failures when an invoice is actually saved (commit).

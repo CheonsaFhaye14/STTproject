@@ -65,6 +65,7 @@
                     var errorCards = filteredCards.Where(c => c.HasErrors).ToList();
                     var selectedCount = successCards.Count(c => IsSelectedReady(c));
                     var selectableCount = successCards.Count(IsReady);
+                    var bulkSelectable = successCards.Where(IsReady).ToList();
                     var totalRows = ImportResult.TotalRowsProcessed;
                     // A file-level failure (e.g. missing headers) means nothing was read.
                     var fileFailed = globalIssues.Any() && !invoiceCards.Any();
@@ -120,7 +121,7 @@
                             <div class="success-banner">
                                 <div class="success-banner-icon"><i class="ti ti-circle-check" aria-hidden="true"></i></div>
                                 <div>
-                                    <div class="success-banner-title">✅ Successfully committed @commitSavedCount invoice(s).</div>
+                                    <div class="success-banner-title">✅ Successfully committed @commitSavedCount invoice(s).@(commitUpdatedCount > 0 ? $" {commitUpdatedCount} of them updated a saved invoice with the file's lines." : "")@(commitAlreadyImportedCount > 0 ? $" {commitAlreadyImportedCount} invoice(s) had already been imported (exactly the same), so they were not saved again." : "")</div>
                                 </div>
                             </div>
                         }
@@ -130,7 +131,8 @@
                                 <i class="ti ti-alert-triangle global-alert-icon" aria-hidden="true"></i>
                                 <div>
                                     <div class="global-alert-title">
-                                        ⚠️ @commitSavedCount invoice(s) committed. @commitFailedCount invoice(s) could not be saved.
+                                        ⚠️ @commitSavedCount invoice(s) committed@(commitUpdatedCount > 0 ? $" ({commitUpdatedCount} updated a saved invoice)" : ""). @commitFailedCount invoice(s) could not be saved.
+                                        @(commitAlreadyImportedCount > 0 ? $"{commitAlreadyImportedCount} invoice(s) had already been imported, so they were not saved again." : "")
                                         Check the Errors tab for the reason.
                                     </div>
                                 </div>
@@ -143,7 +145,7 @@
                     {
                         <div class="sticky-controls">
                             @* Summary stat bar *@
-                            <div class="stat-bar">
+                            <div class="stat-bar" style="@(AllCaughtUp ? "display:none" : null)">
                                 @if (ShowSheets)
                                 {
                                     <div class="sc-wrap">
@@ -263,6 +265,22 @@
                                                 </select>
                                             }
 
+                                            @if (cardFilter is not (InvoiceCardFilter.WarningOnly or InvoiceCardFilter.ErrorOnly))
+                                            {
+                                                var validCards = GetInvoiceCards().Where(IsValidCard).ToList();
+                                                var updateCount = validCards.Count(c => c.Prepared?.IsSavedInvoiceUpdate == true);
+                                                if (updateCount > 0 && updateCount < validCards.Count)
+                                                {
+                                                    <select class="toolbar-select" aria-label="Filter by new or update"
+                                                            value="@(validKindFilter ?? string.Empty)"
+                                                            @onchange="(e) => validKindFilter = string.IsNullOrWhiteSpace(e.Value?.ToString()) ? null : e.Value!.ToString()">
+                                                        <option value="">All valid (@validCards.Count)</option>
+                                                        <option value="new">New invoices (@(validCards.Count - updateCount))</option>
+                                                        <option value="update">Updates (@updateCount)</option>
+                                                    </select>
+                                                }
+                                            }
+
                                             @if (cardFilter == InvoiceCardFilter.WarningOnly)
                                             {
                                                 var warningKinds = GetDistinctWarningKinds();
@@ -354,8 +372,8 @@
                                             <div class="rp-panel">
                                                 <div class="rp-toolbar">
                                                     <label class="rp-check">
-                                                        <input type="checkbox" checked="@(selectableCount > 0 && selectedCount == selectableCount)"
-                                                               disabled="@(selectableCount == 0)"
+                                                        <input type="checkbox" checked="@(bulkSelectable.Count > 0 && bulkSelectable.All(IsSelectedReady))"
+                                                               disabled="@(bulkSelectable.Count == 0)"
                                                                @onchange="(e) => ToggleSelectAllInvoices(successCards, e.Value)" />
                                                         <span>Select all ready</span>
                                                     </label>
@@ -485,8 +503,30 @@
                                     }
                                 }
 
-                                @* Pure success (no cards, no global issues) *@
-                                @if (!ReadOnly && !invoiceCards.Any() && !globalIssues.Any())
+                                @if (AllCaughtUp)
+                                {
+                                    var caught = AlreadyImportedSummary();
+                                    var caughtCount = AlreadyImportedCount();
+                                    <div class="caught-up">
+                                        <div class="cu-docs" aria-hidden="true">
+                                            <div class="cu-doc cu-d1"></div><div class="cu-doc cu-d2"></div><div class="cu-doc cu-d3"></div>
+                                            <div class="cu-seal"><i class="ti ti-check"></i></div>
+                                        </div>
+                                        <div>
+                                            <div class="cu-title">You're all caught up</div>
+                                            <div class="cu-sub">
+                                                All @caughtCount.ToString("N0") invoice@(caughtCount == 1 ? "" : "s")
+                                                (@caught.Rows.ToString("N0") row@(caught.Rows == 1 ? "" : "s")@(caught is { From: { } cf, To: { } ct } ? $", {(cf == ct ? cf.ToString("MMM d, yyyy") : $"{cf:MMM d} – {ct:MMM d, yyyy}")}" : ""))
+                                                @(caughtCount == 1 ? "is" : "are") already saved. Nothing to commit.
+                                            </div>
+                                            <div class="cu-tip">
+                                                <i class="ti ti-bulb" aria-hidden="true"></i>
+                                                Expected new invoices? Check that you picked the latest file and the right company.
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
+                                else if (!ReadOnly && !invoiceCards.Any() && !globalIssues.Any())
                                 {
                                     <div class="success-banner">
                                         <div class="success-banner-icon">
@@ -584,6 +624,13 @@
                                                                     Decision required@(pending > 1 ? $" ({pending})" : "")
                                                                 </span>
                                                             }
+                                                            else if (prep is { IsSavedInvoiceUpdate: true })
+                                                            {
+                                                                <span class="badge badge-update" title="Already saved with different lines. Committing it replaces the saved invoice's lines with this file's.">
+                                                                    <i class="ti ti-refresh" aria-hidden="true"></i>
+                                                                    Update
+                                                                </span>
+                                                            }
                                                             else if (prep != null)
                                                             {
                                                                 <span class="badge badge-ready">
@@ -595,6 +642,24 @@
                                                         </div>
                                                     </div>
 
+                                                    @if (prep is { IsSavedInvoiceUpdate: true } && !isSaved)
+                                                    {
+                                                        <div class="upd-note">
+                                                            <i class="ti ti-refresh" aria-hidden="true"></i>
+                                                            @{ var reasons = SavedDiff(prep) is { } noteDiff ? DiffReasons(noteDiff) : string.Empty; }
+                                                            <span>
+                                                                <b>Already saved, but different</b>@(reasons.Length > 0 ? $": {reasons}." : ".")
+                                                                @if (prep.HasUnresolvedDecisions)
+                                                                {
+                                                                    <text> Confirm the pick@(prep.ItemChoices.Count(c => !c.IsConfirmed) > 1 ? "s" : "") below, then select it if you want to update the saved invoice with this file.</text>
+                                                                }
+                                                                else
+                                                                {
+                                                                    <text> Select it to replace the saved invoice's lines with this file's when you commit.</text>
+                                                                }
+                                                            </span>
+                                                        </div>
+                                                    }
                                                     @* Decision strip: always visible while a decision is pending; shown when expanded otherwise *@
                                                     @if (prep != null && hasChoices && (isWarn || isExpanded))
                                                     {
@@ -656,7 +721,7 @@
                                                                             @foreach (var candidate in choice.Candidates)
                                                                             {
                                                                                 <option value="@candidate.ItemsUomId">
-                                                                                    @candidate.SubdItemCode - @candidate.ItemName (@candidate.UomName @@
+                                                                                    @(OnSavedInvoice(prep, candidate) ? "✓ On saved invoice · " : "")@candidate.SubdItemCode - @candidate.ItemName (@candidate.UomName @@
                                                                                     ₱@candidate.UnitPrice.ToString("N2"))
                                                                                 </option>
                                                                             }
@@ -684,7 +749,7 @@
                                                     @* Informational notes (resolved / no action needed) *@
                                                     @if (prep != null)
                                                     {
-                                                        foreach (var note in prep.Warnings)
+                                                        foreach (var note in prep.Warnings.Concat(isSaved ? Enumerable.Empty<string>() : RepeatedRowNotes(prep)))
                                                         {
                                                             <div class="nb">
                                                                 <i class="ti ti-info-circle" aria-hidden="true"></i>
@@ -735,20 +800,19 @@
                                                             @if (prep.Items != null && prep.Items.Count > 0)
                                                             {
                                                                 var showBilled = prep.Items.Any(i => i.BilledAmount.HasValue);
+                                                                var updDiff = prep.IsSavedInvoiceUpdate && !isSaved ? SavedDiff(prep) : null;
+                                                                var diffByKey = updDiff?.Lines.Where(l => l.Status != LineDiffStatus.OnlyInSaved)
+                                                                    .ToDictionary(l => (l.SubdItemId, l.ItemsUomId, l.IsFree));
+                                                                var removedLines = updDiff?.Lines.Where(l => l.Status == LineDiffStatus.OnlyInSaved).ToList() ?? new();
+                                                                var rows = diffByKey is { Count: > 0 }
+                                                                    ? prep.Items.OrderBy(i => diffByKey.ContainsKey((i.SubdItemId, i.ItemsUomId, i.IsFreeItem)) ? 0 : 1).ToList()
+                                                                    : prep.Items;
+                                                                @if (updDiff is { DateDiffers: true })
+                                                                {
+                                                                    <div class="diff-date">Date in the saved invoice: <s>@updDiff.SavedDate.ToString("MMM d, yyyy")</s> → <b>@updDiff.FileDate.ToString("MMM d, yyyy")</b></div>
+                                                                }
                                                                 <div class="itbl-wrap">
                                                                     <table class="itbl">
-                                                                        <colgroup>
-                                                                            <col style="width:44px" />
-                                                                            <col style="width:84px" />
-                                                                            <col />
-                                                                            <col style="width:52px" />
-                                                                            <col style="width:44px" />
-                                                                            @if (showBilled)
-                                                                            {
-                                                                                <col style="width:96px" />
-                                                                            }
-                                                                            <col style="width:96px" />
-                                                                        </colgroup>
                                                                         <thead>
                                                                             <tr>
                                                                                 <th>Row</th>
@@ -764,28 +828,64 @@
                                                                             </tr>
                                                                         </thead>
                                                                         <tbody>
-                                                                            @foreach (var it in prep.Items)
+                                                                            @foreach (var gone in removedLines)
                                                                             {
+                                                                                <tr class="itbl-diff-removed">
+                                                                                    <td class="mono">—</td>
+                                                                                    <td class="mono">@gone.ItemCode</td>
+                                                                                    <td class="wrap">
+                                                                                        @gone.ItemName@(gone.IsFree ? " (Free)" : "")
+                                                                                        <span class="tag tag-diff-removed">Not in file · will be removed</span>
+                                                                                    </td>
+                                                                                    <td class="r">@gone.UomName</td>
+                                                                                    <td class="r"><s>@gone.SavedQuantity</s></td>
+                                                                                    @if (showBilled)
+                                                                                    {
+                                                                                        <td class="r">@(gone.SavedAmount is decimal ga ? $"₱{ga:N2}" : "—")</td>
+                                                                                    }
+                                                                                    <td class="r">—</td>
+                                                                                </tr>
+                                                                            }
+                                                                            @foreach (var it in rows)
+                                                                            {
+                                                                                LineDiff? dl = null;
+                                                                                diffByKey?.TryGetValue((it.SubdItemId, it.ItemsUomId, it.IsFreeItem), out dl);
                                                                                 var rowChoices = prep.ItemChoices
                                                                                     .Where(ch => it.LineItemIds != null && it.LineItemIds.Contains(ch.LineItemId))
                                                                                     .ToList();
                                                                                 var isConflictRow = rowChoices.Count > 0;
                                                                                 var isConflictConfirmed = isConflictRow && rowChoices.All(ch => ch.IsConfirmed);
-                                                                                <tr class="@(isConflictRow ? (isConflictConfirmed ? "itbl-conflict-row confirmed" : "itbl-conflict-row") : "")">
+                                                                                <tr class="@(isConflictRow && !isConflictConfirmed ? "itbl-conflict-row" : dl != null ? "itbl-diff-row" : "")">
                                                                                     <td class="mono">@FormatItemSource(it)</td>
                                                                                     <td class="mono">@it.ItemCode</td>
-                                                                                    <td>
+                                                                                    <td class="wrap">
                                                                                         @it.ItemName
                                                                                         @if (isConflictRow)
                                                                                         {
                                                                                             <span class="tag @(isConflictConfirmed ? "tag-ok" : "tag-warn")">@(isConflictConfirmed ? "Matched" : "Needs decision")</span>
                                                                                         }
+                                                                                        @if (dl != null)
+                                                                                        {
+                                                                                            <span class="tag tag-diff" title="@DiffRowTitle(dl)">@DiffRowTag(dl)</span>
+                                                                                        }
                                                                                     </td>
                                                                                     <td class="r">@it.UomName</td>
-                                                                                    <td class="r">@it.Quantity</td>
+                                                                                    <td class="r">
+                                                                                        @if (dl is { Status: LineDiffStatus.Changed, QuantityDiffers: true })
+                                                                                        {
+                                                                                            <s class="was">@dl.SavedQuantity</s>
+                                                                                        }
+                                                                                        @it.Quantity
+                                                                                    </td>
                                                                                     @if (showBilled)
                                                                                     {
-                                                                                        <td class="r">@(it.BilledAmount is decimal billed ? $"₱{billed:N2}" : "—")</td>
+                                                                                        <td class="r">
+                                                                                            @if (dl is { Status: LineDiffStatus.Changed, AmountDiffers: true, SavedAmount: decimal wasAmt })
+                                                                                            {
+                                                                                                <s class="was">₱@wasAmt.ToString("N2")</s>
+                                                                                            }
+                                                                                            @(it.BilledAmount is decimal billed ? $"₱{billed:N2}" : "—")
+                                                                                        </td>
                                                                                     }
                                                                                     <td class="r">₱@it.Amount.ToString("N2")</td>
                                                                                 </tr>
@@ -822,10 +922,10 @@
 
                                                 <Virtualize Items="itemGroups" Context="grp" ItemSize="72">
                                                     @{
-                                                        var isExpanded = expandedCards.Contains(grp.Title);
+                                                        var isExpanded = !collapsedErrorCards.Contains(grp.Title);
                                                     }
                                                     <div class="icard is-er">
-                                                        <div class="ich ich-er @(isExpanded ? "open" : "")" @onclick="() => ToggleExpand(grp.Title)">
+                                                        <div class="ich ich-er @(isExpanded ? "open" : "")" @onclick="() => ToggleErrorCard(grp.Title)">
                                                             <div class="ich-left">
                                                                 <div class="iicon iicon-er">
                                                                     <i class="ti ti-file-alert" aria-hidden="true"></i>
@@ -862,11 +962,20 @@
                                                         {
                                                             <div class="em">
                                                                 <i class="ti ti-alert-circle" aria-hidden="true"></i>
-                                                                <span class="em-text">@grp.Message</span>
+                                                                <span class="em-text">
+                                                                    @grp.Message
+                                                                    @if (ImportErrorHelp.For(selectedErrorFilter, null, IsAdmin) is { } grpHelp)
+                                                                    {
+                                                                        <span class="help-tip" tabindex="0" aria-label="@($"How to fix: {grpHelp}")">
+                                                                            <i class="ti ti-help-circle" aria-hidden="true"></i>
+                                                                            <span class="help-tip-box" role="tooltip"><b>How to fix</b>@grpHelp</span>
+                                                                        </span>
+                                                                    }
+                                                                </span>
                                                                 <span class="em-rows">@FormatRowList(grp.Occurrences)</span>
                                                             </div>
                                                         }
-                                                        <div class="ft ft-er">Can't be selected or committed</div>
+                                                        <div class="ft ft-er">@NotImportedFooter</div>
                                                     </div>
                                                 </Virtualize>
                                             }
@@ -875,12 +984,12 @@
                                                 <Virtualize Items="errorCards" Context="card" ItemSize="72">
                                                     @{
                                                         var grouped = GetGroupedIssues(card, selectedErrorFilter);
-                                                        var isExpanded = expandedCards.Contains(card.CardKey);
+                                                        var isExpanded = !collapsedErrorCards.Contains(card.CardKey);
                                                         var isHold = IsHoldOnly(card);
                                                     }
                                                     <div class="icard @(isHold ? "is-warn" : "is-er")">
                                                         <div class="ich @(isHold ? "ich-warn" : "ich-er") @(isExpanded ? "open" : "")"
-                                                             @onclick="() => ToggleExpand(card.CardKey)">
+                                                             @onclick="() => ToggleErrorCard(card.CardKey)">
                                                             <div class="ich-left">
                                                                 <div class="iicon @(isHold ? "iicon-warn" : "iicon-er")">
                                                                     <i class="ti @(isHold ? "ti-player-pause" : "ti-file-alert")" aria-hidden="true"></i>
@@ -922,17 +1031,55 @@
                                                         {
                                                             @foreach (var issueGroup in grouped)
                                                             {
+                                                                var conflictDiff = isHold ? null : ConflictDiff(card, issueGroup);
+                                                                var help = isHold ? null : ImportErrorHelp.For(issueGroup.Type, issueGroup.Code, IsAdmin);
+                                                                var fileLines = isHold || conflictDiff is not null ? new List<FileLine>() : FileLinesOf(issueGroup);
                                                                 <div class="em @(isHold ? "em-hold" : "")">
                                                                     <i class="ti @(isHold ? "ti-info-circle" : "ti-alert-circle")" aria-hidden="true"></i>
-                                                                    <span class="em-text">@issueGroup.Message</span>
-                                                                    @if (issueGroup.Rows.Count > 0)
+                                                                    <span class="em-text" title="@(conflictDiff is null ? null : issueGroup.Message)">
+                                                                        @(conflictDiff is null ? issueGroup.Message : ConflictTitle(issueGroup.Type))
+                                                                        @if (help is not null)
+                                                                        {
+                                                                            <span class="help-tip" tabindex="0" aria-label="@($"How to fix: {help}")">
+                                                                                <i class="ti ti-help-circle" aria-hidden="true"></i>
+                                                                                <span class="help-tip-box" role="tooltip"><b>How to fix</b>@help</span>
+                                                                            </span>
+                                                                        }
+                                                                    </span>
+                                                                    @if (issueGroup.Rows.Count > 0 && fileLines.Count == 0)
                                                                     {
                                                                         <span class="em-rows">@FormatRowList(issueGroup.Rows)</span>
                                                                     }
                                                                 </div>
+                                                                @if (!isHold && fileLines.Count == 0 && issueGroup.Values is { Count: > 0 } vals)
+                                                                {
+                                                                    <div class="em-detail">
+                                                                        @if (ColumnLabel(issueGroup.Column) is { Length: > 0 } colLabel)
+                                                                        {
+                                                                            <span class="em-col">@colLabel</span>
+                                                                        }
+                                                                        <span>@(vals.Count == 1 && !issueGroup.MoreValues ? "Value in file:" : "Values in file:")</span>
+                                                                        @foreach (var v in vals)
+                                                                        {
+                                                                            <code class="em-val">@v</code>
+                                                                        }
+                                                                        @if (issueGroup.MoreValues)
+                                                                        {
+                                                                            <span class="em-more">and more</span>
+                                                                        }
+                                                                    </div>
+                                                                }
+                                                                @if (conflictDiff is { } diff)
+                                                                {
+                                                                    @ConflictDiffView(diff)
+                                                                }
+                                                                else if (fileLines.Count > 0)
+                                                                {
+                                                                    @FileLinesView(fileLines, issueGroup.Code == ImportErrorTypes.UomNotFound ? "UnitOfMeasure" : issueGroup.Column, issueGroup.Rows.Count)
+                                                                }
                                                             }
                                                         }
-                                                        <div class="ft ft-er">Can't be selected or committed</div>
+                                                        <div class="ft ft-er">@(isHold ? "Can't be selected or committed" : NotImportedFooter)</div>
                                                     </div>
                                                 </Virtualize>
                                             }
@@ -944,14 +1091,14 @@
 
                         @* Modal footer *@
                         <div class="modal-footer-ent">
-                            @if (BuildAmountTotals() is { } totals)
+                            @if (BuildAmountTotals() is var totals && (totals != null || (ImportResult?.TotalRowsProcessed ?? 0) > 0))
                             {
                                 <div class="amt-wrap">
                                     <button type="button" class="amt-btn @(showMonthTotals ? "open" : "")" aria-haspopup="dialog"
                                             aria-expanded="@showMonthTotals" @onclick="() => showMonthTotals = !showMonthTotals">
                                         <span class="amt-ico" aria-hidden="true">₱</span>
                                         <span>Amount summary</span>
-                                        @if (totals.HasFile)
+                                        @if (totals is { HasFile: true })
                                         {
                                             <span class="amt-hint @DiffClass(totals.Diff)">@DiffHint(totals.Diff, totals.File)</span>
                                         }
@@ -960,92 +1107,87 @@
 
                                     @if (showMonthTotals)
                                     {
+                                        var recon = GetReconciliation();
                                         <div class="sc-backdrop" @onclick="() => showMonthTotals = false"></div>
-                                        <div class="amt-panel" role="dialog" aria-label="Amount summary">
+                                        <div class="amt-panel amt-panel-sm" role="dialog" aria-label="Amount summary">
                                             <div class="amt-head">
                                                 <span>Amount summary</span>
-                                                <span class="amt-head-sub">@totals.Invoices.ToString("N0") invoice@(totals.Invoices == 1 ? "" : "s")</span>
+                                                <span class="amt-head-sub">@((totals?.Invoices ?? 0).ToString("N0")) invoice@(totals?.Invoices == 1 ? "" : "s")</span>
                                             </div>
-                                            <div class="amt-verdict">
-                                                @if (totals.HasFile)
-                                                {
-                                                    <div class="amt-verdict-main @DiffClass(totals.Diff)">@DiffHeadline(totals.Diff)</div>
-                                                    <div class="amt-verdict-sub">@DiffSubline(totals.Diff, totals.File)</div>
-                                                    <div class="amt-bar" aria-hidden="true">
-                                                        <span class="amt-bar-file"
-                                                              style="width:@BarWidth(totals.File, totals.Company, true)"></span>
-                                                        <span class="amt-bar-co" style="width:@BarWidth(totals.File, totals.Company, false)"></span>
-                                                    </div>
-                                                    <div class="amt-legend">
-                                                        <span><span class="amt-sw amt-sw-co"></span>Company
-                                                            <b>₱@totals.Company.ToString("N2")</b></span>
-                                                            <span><span class="amt-sw amt-sw-file"></span>File
-                                                                <b>₱@totals.File.ToString("N2")</b></span>
-                                                            </div>
-                                                        }
-                                    else
-                                                        {
-                                                            <div class="amt-verdict-main">₱@totals.Company.ToString("N2")</div>
-                                                            <div class="amt-verdict-sub">Company amount. The file has no Net Amount to compare with.</div>
-                                                        }
-                                                    </div>
-
-                                                    <div class="amt-table-wrap">
-                                                        <table class="amt-table">
-                                                            <thead>
-                                                                <tr>
-                                                                    <th>Month</th>
-                                                                    <th class="r">Invoices</th>
-                                                                    <th class="r">Company</th>
-                                                                    @if (totals.HasFile)
-                                                                    {
-                                                                        <th class="r">File</th>
-                                                                        <th class="r">Diff</th>
-                                                                    }
-                                                                </tr>
-                                                            </thead>
-                                                            <tbody>
-                                                                @foreach (var m in totals.Months)
-                                                                {
-                                                                    <tr>
-                                                                        <td>@m.Month.ToString("MMM yyyy")</td>
-                                                                        <td class="r">@m.Invoices.ToString("N0")</td>
-                                                                        <td class="r">₱@m.Company.ToString("N2")</td>
-                                                                        @if (totals.HasFile)
-                                                                        {
-                                                                            <td class="r">₱@m.File.ToString("N2")</td>
-                                                                            <td class="r amt-num @DiffClass(m.Diff)">@SignedAmount(m.Diff)</td>
-                                                                        }
-                                                                    </tr>
-                                                                }
-                                                            </tbody>
-                                                            @if (totals.Months.Count > 1)
-                                                            {
-                                                                <tfoot>
-                                                                    <tr>
-                                                                        <td>Total</td>
-                                                                        <td class="r">@totals.Invoices.ToString("N0")</td>
-                                                                        <td class="r">₱@totals.Company.ToString("N2")</td>
-                                                                        @if (totals.HasFile)
-                                                                        {
-                                                                            <td class="r">₱@totals.File.ToString("N2")</td>
-                                                                            <td class="r amt-num @DiffClass(totals.Diff)">@SignedAmount(totals.Diff)</td>
-                                                                        }
-                                                                    </tr>
-                                                                </tfoot>
-                                                            }
-                                                        </table>
-                                                    </div>
-
+                                            @if (totals != null)
+                                            {
+                                                <div class="amt-verdict">
                                                     @if (totals.HasFile)
                                                     {
-                                                        <div class="amt-note">Diff = company − file. Lines with no file amount count as ₱0 on the file side.</div>
+                                                        <div class="amt-verdict-main @DiffClass(totals.Diff)">@DiffHeadline(totals.Diff)</div>
+                                                        <div class="amt-legend">
+                                                            <span><span class="amt-sw amt-sw-co"></span>Company <b>₱@totals.Company.ToString("N2")</b></span>
+                                                            <span><span class="amt-sw amt-sw-file"></span>File <b>₱@totals.File.ToString("N2")</b></span>
+                                                        </div>
+                                                    }
+                                                    else
+                                                    {
+                                                        <div class="amt-verdict-main">₱@totals.Company.ToString("N2")</div>
+                                                        <div class="amt-verdict-sub">Company amount. The file has no Net Amount to compare with.</div>
                                                     }
                                                 </div>
                                             }
+                                            @if (recon.TotalRows > 0)
+                                            {
+                                                <div class="amt-mini">
+                                                    @foreach (var o in recon.Outcomes.Where(o => o.Rows > 0))
+                                                    {
+                                                        <div class="amt-mini-row" title="@OutcomeHelp(o.Outcome)">
+                                                            <span>@OutcomeLabel(o.Outcome)</span>
+                                                            <b>@o.Rows.ToString("N0") row@(o.Rows == 1 ? "" : "s")</b>
+                                                        </div>
+                                                    }
+                                                </div>
+                                            }
+                                            <button type="button" class="amt-more" @onclick="OpenAmountDetails">
+                                                View details <i class="ti ti-arrow-right" aria-hidden="true"></i>
+                                            </button>
                                         </div>
                                     }
-                                    @if (!ReadOnly && ImportResult != null && ImportResult.PreparedInvoices != null &&
+                                </div>
+                            }
+                            @if (AlreadyImportedCount() is > 0 and var alreadyCount)
+                            {
+                                <div class="amt-wrap amt-wrap-next">
+                                    <button type="button" class="amt-btn @(showAlreadyImported ? "open" : "")" aria-haspopup="dialog"
+                                            aria-expanded="@showAlreadyImported" @onclick="() => showAlreadyImported = !showAlreadyImported">
+                                        <span class="amt-ico" aria-hidden="true"><i class="ti ti-copy-check"></i></span>
+                                        <span>Already imported (@alreadyCount.ToString("N0"))</span>
+                                        <i class="ti ti-chevron-up chev @(showAlreadyImported ? "open" : "")" aria-hidden="true"></i>
+                                    </button>
+                                    @if (showAlreadyImported)
+                                    {
+                                        var summary = AlreadyImportedSummary();
+                                        <div class="sc-backdrop" @onclick="() => showAlreadyImported = false"></div>
+                                        <div class="amt-panel amt-panel-sm" role="dialog" aria-label="Already imported">
+                                            <div class="amt-head">
+                                                <span>Already imported</span>
+                                                <span class="amt-head-sub">@alreadyCount.ToString("N0") invoice@(alreadyCount == 1 ? "" : "s")</span>
+                                            </div>
+                                            <div class="amt-verdict">
+                                                <div class="amt-verdict-sub">Saved before, exactly the same, so they were skipped. Nothing to do.</div>
+                                            </div>
+                                            <div class="amt-mini">
+                                                <div class="amt-mini-row"><span>Invoices</span><b>@alreadyCount.ToString("N0")</b></div>
+                                                <div class="amt-mini-row"><span>File rows</span><b>@summary.Rows.ToString("N0")</b></div>
+                                                @if (summary.From is { } from && summary.To is { } to)
+                                                {
+                                                    <div class="amt-mini-row"><span>Invoice dates</span><b>@from.ToString("MMM d, yyyy") – @to.ToString("MMM d, yyyy")</b></div>
+                                                }
+                                            </div>
+                                            <button type="button" class="amt-more" @onclick="OpenAlreadyImportedList">
+                                                View list <i class="ti ti-arrow-right" aria-hidden="true"></i>
+                                            </button>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                                    @if (!ReadOnly && !AllCaughtUp && ImportResult != null && ImportResult.PreparedInvoices != null &&
                                          ImportResult.PreparedInvoices.Count > 0)
                                     {
                                         <button type="button" class="btn-commit" disabled="@(!CanCommit)" @onclick="OpenCommitConfirmModal">
@@ -1056,6 +1198,345 @@
                                     <button type="button" class="btn-close-modal" @onclick="OnClose">Close</button>
                                 </div>
 
+                            </div>
+                        </div>
+                    }
+
+                    @if (showAmountDetails)
+                    {
+                        var totals = BuildAmountTotals();
+                        var recon = GetReconciliation();
+                        <div class="modal-overlay" style="z-index:1100;">
+                            <div class="modal-box detail-modal">
+                                <div class="modal-header-ent">
+                                    <div class="mh-left">
+                                        <div class="mh-icon"><span aria-hidden="true">₱</span></div>
+                                        <div>
+                                            <div class="mh-title">Amount details</div>
+                                            <div class="mh-sub">Company vs file amounts by month, and where every file row went</div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="detail-body">
+                                    @if (totals != null)
+                                    {
+                                        <div class="amt-verdict">
+                                            @if (totals.HasFile)
+                                            {
+                                                <div class="amt-verdict-main @DiffClass(totals.Diff)">@DiffHeadline(totals.Diff)</div>
+                                                <div class="amt-verdict-sub">@DiffSubline(totals.Diff, totals.File)</div>
+                                                <div class="amt-bar" aria-hidden="true">
+                                                    <span class="amt-bar-file"
+                                                          style="width:@BarWidth(totals.File, totals.Company, true)"></span>
+                                                    <span class="amt-bar-co" style="width:@BarWidth(totals.File, totals.Company, false)"></span>
+                                                </div>
+                                                <div class="amt-legend">
+                                                    <span><span class="amt-sw amt-sw-co"></span>Company
+                                                        <b>₱@totals.Company.ToString("N2")</b></span>
+                                                    <span><span class="amt-sw amt-sw-file"></span>File
+                                                        <b>₱@totals.File.ToString("N2")</b></span>
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <div class="amt-verdict-main">₱@totals.Company.ToString("N2")</div>
+                                                <div class="amt-verdict-sub">Company amount. The file has no Net Amount to compare with.</div>
+                                            }
+                                        </div>
+
+                                        <div class="amt-table-wrap">
+                                            <table class="amt-table">
+                                                <thead>
+                                                    <tr>
+                                                        <th>Month</th>
+                                                        <th class="r">Invoices</th>
+                                                        <th class="r">Company</th>
+                                                        @if (totals.HasFile)
+                                                        {
+                                                            <th class="r">File</th>
+                                                            <th class="r">Diff</th>
+                                                        }
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @foreach (var m in totals.Months)
+                                                    {
+                                                        <tr>
+                                                            <td>@m.Month.ToString("MMM yyyy")</td>
+                                                            <td class="r">@m.Invoices.ToString("N0")</td>
+                                                            <td class="r">₱@m.Company.ToString("N2")</td>
+                                                            @if (totals.HasFile)
+                                                            {
+                                                                <td class="r">₱@m.File.ToString("N2")</td>
+                                                                <td class="r amt-num @DiffClass(m.Diff)">@SignedAmount(m.Diff)</td>
+                                                            }
+                                                        </tr>
+                                                    }
+                                                </tbody>
+                                                @if (totals.Months.Count > 1)
+                                                {
+                                                    <tfoot>
+                                                        <tr>
+                                                            <td>Total</td>
+                                                            <td class="r">@totals.Invoices.ToString("N0")</td>
+                                                            <td class="r">₱@totals.Company.ToString("N2")</td>
+                                                            @if (totals.HasFile)
+                                                            {
+                                                                <td class="r">₱@totals.File.ToString("N2")</td>
+                                                                <td class="r amt-num @DiffClass(totals.Diff)">@SignedAmount(totals.Diff)</td>
+                                                            }
+                                                        </tr>
+                                                    </tfoot>
+                                                }
+                                            </table>
+                                        </div>
+
+                                        @if (totals.HasFile)
+                                        {
+                                            <div class="amt-note">Diff = company − file. Lines with no file amount count as ₱0 on the file side.</div>
+                                        }
+                                    }
+                                    @if (recon.TotalRows > 0)
+                                    {
+                                        <div class="amt-verdict recon">
+                                            <div class="amt-verdict-main @(recon.IsComplete ? "diff-zero" : "diff-up")">
+                                                @(recon.IsComplete ? "Every file row is accounted for" : "File total is incomplete")
+                                            </div>
+                                            <div class="amt-verdict-sub">
+                                                @if (!recon.HasNetAmountColumn)
+                                                {
+                                                    @:This file has no Net Amount column, so only rows can be counted, not amounts.
+                                                }
+                                                else if (recon.IsComplete)
+                                                {
+                                                    @:Where each row of the file went, using the file's own Net Amount. Each row is counted once.
+                                                }
+                                                else
+                                                {
+                                                    @($"{recon.UnquantifiedRows:N0} row(s) have no readable Net Amount ({ImportResult!.FormatRows(recon.UnquantifiedRowKeys)}), so their amounts are unknown. The total below covers only the rows with an amount.")
+                                                }
+                                            </div>
+                                        </div>
+                                        <div class="amt-table-wrap">
+                                            <table class="amt-table">
+                                                <thead>
+                                                    <tr>
+                                                        <th>Outcome</th>
+                                                        <th class="r">Invoices</th>
+                                                        <th class="r">Rows</th>
+                                                        @if (recon.HasNetAmountColumn)
+                                                        {
+                                                            <th class="r">File amount</th>
+                                                        }
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @foreach (var o in recon.Outcomes.Where(o => o.Rows > 0))
+                                                    {
+                                                        <tr title="@OutcomeHelp(o.Outcome)">
+                                                            <td>@OutcomeLabel(o.Outcome)</td>
+                                                            <td class="r">@(o.Outcome == RowOutcome.NotPrepared ? "–" : o.Invoices.ToString("N0"))</td>
+                                                            <td class="r">@o.Rows.ToString("N0")</td>
+                                                            @if (recon.HasNetAmountColumn)
+                                                            {
+                                                                <td class="r">₱@o.Amount.ToString("N2")@(o.UnquantifiedRows > 0 ? $" (+{o.UnquantifiedRows:N0} unknown)" : "")</td>
+                                                            }
+                                                        </tr>
+                                                    }
+                                                </tbody>
+                                                <tfoot>
+                                                    <tr>
+                                                        <td>@(recon.IsComplete ? "File total" : "File total (known amounts)")</td>
+                                                        <td class="r"></td>
+                                                        <td class="r">@recon.TotalRows.ToString("N0")</td>
+                                                        @if (recon.HasNetAmountColumn)
+                                                        {
+                                                            <td class="r">₱@recon.QuantifiedTotal.ToString("N2")</td>
+                                                        }
+                                                    </tr>
+                                                </tfoot>
+                                            </table>
+                                        </div>
+                                        @if (recon.For(RowOutcome.Imported).Rows > 0)
+                                        {
+                                            <div class="amt-note">Imported invoices were saved at company prices: ₱@recon.ImportedCompanyTotal.ToString("N2"). Already imported invoices are not saved again and are not counted twice.</div>
+                                        }
+                                    }
+                                </div>
+                                <div class="modal-footer-ent">
+                                    <button type="button" class="btn-close-modal" @onclick="() => showAmountDetails = false">Close</button>
+                                </div>
+                            </div>
+                        </div>
+                    }
+
+                    @if (showAlreadyImportedList && alreadyImportedList is { } list)
+                    {
+                        var shown = FilteredAlreadyImported(list);
+                        var sel = selectedAlreadyImported;
+                        var selIndex = sel is null ? -1 : shown.IndexOf(sel);
+                        <div class="modal-overlay" style="z-index:1100;">
+                            <div class="modal-box detail-modal ai-modal">
+                                <div class="modal-header-ent">
+                                    <div class="mh-left">
+                                        <div class="mh-icon"><i class="ti ti-copy-check" aria-hidden="true"></i></div>
+                                        <div>
+                                            <div class="mh-title">Already imported (@list.Count.ToString("N0"))</div>
+                                            <div class="mh-sub">These invoices were saved before and match the file exactly, so they were skipped. Pick one to check it.</div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="ai-body">
+                                    <aside class="ai-list">
+                                        <div class="ai-filters">
+                                            <div class="search-input-wrap">
+                                                <i class="ti ti-search" aria-hidden="true"></i>
+                                                <input type="text" placeholder="Invoice, customer or salesman..."
+                                                       value="@alreadyImportedSearch" @oninput="(e) => alreadyImportedSearch = e.Value?.ToString() ?? string.Empty" />
+                                            </div>
+                                            <select class="ai-month" aria-label="Month" @bind="alreadyImportedMonth">
+                                                <option value="">All months</option>
+                                                @foreach (var m in list.Where(x => x.Invoice != null).Select(x => new DateOnly(x.Invoice!.InvoiceDate.Year, x.Invoice.InvoiceDate.Month, 1)).Distinct().Order())
+                                                {
+                                                    <option value="@m.ToString("yyyy-MM")">@m.ToString("MMMM yyyy")</option>
+                                                }
+                                            </select>
+                                        </div>
+                                        <div class="ai-count">
+                                            @if (shown.Count == list.Count)
+                                            {
+                                                @($"{list.Count:N0} invoices")
+                                            }
+                                            else
+                                            {
+                                                @($"{shown.Count:N0} of {list.Count:N0} invoices")
+                                            }
+                                        </div>
+                                        <div class="ai-scroll">
+                                            <Virtualize Items="shown" Context="p" ItemSize="58">
+                                                @{ var total = AlreadyImportedTotal(p); }
+                                                <button type="button" class="ai-row @(ReferenceEquals(p, sel) ? "active" : "")" @onclick="() => selectedAlreadyImported = p">
+                                                    <span class="ai-row-top">
+                                                        <span class="ai-inv">@p.InvoiceNumber</span>
+                                                        <span class="ai-amt">₱@total.Amount.ToString("N2")</span>
+                                                    </span>
+                                                    <span class="ai-row-sub">
+                                                        <span class="ai-date">@p.Invoice?.InvoiceDate.ToString("MMM d, yyyy")</span>
+                                                        <span class="ai-cust">@p.Invoice?.CustomerName</span>
+                                                    </span>
+                                                </button>
+                                            </Virtualize>
+                                            @if (shown.Count == 0)
+                                            {
+                                                <div class="ai-empty-list">No invoice matches your search.</div>
+                                            }
+                                        </div>
+                                    </aside>
+
+                                    <section class="ai-detail">
+                                        @if (sel?.Invoice is not { } inv)
+                                        {
+                                            <div class="ai-empty">
+                                                <i class="ti ti-file-search" aria-hidden="true"></i>
+                                                <div>Pick an invoice on the left to see its details and lines.</div>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            var total = AlreadyImportedTotal(sel);
+                                            var lines = sel.Items ?? new List<InputItemModel>();
+                                            <div class="ai-title ai-title-rule">
+                                                <div class="ai-title-no">@inv.InvoiceNumber</div>
+                                                <div class="ai-badges">
+                                                    <span class="ai-badge ai-badge-ok"><i class="ti ti-circle-check" aria-hidden="true"></i> Already imported</span>
+                                                    @if (!string.IsNullOrWhiteSpace(inv.OrderType))
+                                                    {
+                                                        <span class="ai-badge @(string.Equals(inv.OrderType, "Credit", StringComparison.OrdinalIgnoreCase) ? "ai-badge-credit" : "")">@inv.OrderType</span>
+                                                    }
+                                                </div>
+                                            </div>
+
+                                            <dl class="ai-lead">
+                                                <div><dt>Customer</dt><span class="ai-fill"></span><dd>@inv.CustomerName</dd></div>
+                                                <div><dt>Invoice date</dt><span class="ai-fill"></span><dd>@inv.InvoiceDate.ToString("MMM d, yyyy")</dd></div>
+                                                <div><dt>Customer code</dt><span class="ai-fill"></span><dd>@(string.IsNullOrWhiteSpace(inv.CustomerCode) ? "—" : inv.CustomerCode)</dd></div>
+                                                <div><dt>Salesman</dt><span class="ai-fill"></span><dd>@(string.IsNullOrWhiteSpace(inv.SalesManName) ? "—" : inv.SalesManName)</dd></div>
+                                                <div><dt>Customer type</dt><span class="ai-fill"></span><dd>@(string.IsNullOrWhiteSpace(inv.CustomerType) ? "—" : inv.CustomerType)</dd></div>
+                                                <div><dt>Rows in the file</dt><span class="ai-fill"></span><dd>@(sel.SourceRows.Count == 0 ? "—" : ImportResult!.FormatRows(sel.SourceRows))</dd></div>
+                                                <div><dt>Address</dt><span class="ai-fill"></span><dd>@(string.IsNullOrWhiteSpace(inv.CustomerAddress) ? "—" : inv.CustomerAddress)</dd></div>
+                                                <div><dt>Total</dt><span class="ai-fill"></span><dd title="@(total.IsFile ? "File amount" : "Company amount")">₱@total.Amount.ToString("N2")</dd></div>
+                                            </dl>
+
+                                            <div class="ai-card ai-card-lines">
+                                                <div class="ai-card-title">Lines <span class="ai-muted">(@lines.Count)</span></div>
+                                                <div class="ai-lines-wrap">
+                                                    <table class="ai-lines">
+                                                        <thead>
+                                                            <tr>
+                                                                <th class="ai-n">#</th>
+                                                                <th class="ai-item">Item</th>
+                                                                <th>Unit</th>
+                                                                <th class="r">Qty</th>
+                                                                <th class="r">File amount</th>
+                                                                <th class="r">Company amount</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            @for (var li = 0; li < lines.Count; li++)
+                                                            {
+                                                                var line = lines[li];
+                                                                <tr>
+                                                                    <td class="ai-n">@(li + 1)</td>
+                                                                    <td class="ai-item wrap">
+                                                                        <div class="ai-item-name">
+                                                                            @DisplayItemName(line)
+                                                                            @if (line.IsFreeItem)
+                                                                            {
+                                                                                <span class="ai-free">Free</span>
+                                                                            }
+                                                                        </div>
+                                                                        <div class="ai-item-code">@line.ItemCode</div>
+                                                                    </td>
+                                                                    <td>@line.UomName</td>
+                                                                    <td class="r">@line.Quantity.ToString("N0")</td>
+                                                                    <td class="r">@(line.BilledAmount is decimal b ? $"₱{b:N2}" : "—")</td>
+                                                                    <td class="r ai-muted-num">₱@line.Amount.ToString("N2")</td>
+                                                                </tr>
+                                                            }
+                                                        </tbody>
+                                                        <tfoot>
+                                                            <tr>
+                                                                <td></td>
+                                                                <td colspan="2">Total</td>
+                                                                <td class="r">@lines.Sum(l => l.Quantity).ToString("N0")</td>
+                                                                <td class="r">@(lines.Any(l => l.BilledAmount.HasValue) ? $"₱{lines.Sum(l => l.BilledAmount ?? 0m):N2}" : "—")</td>
+                                                                <td class="r ai-muted-num">₱@lines.Sum(l => l.Amount).ToString("N2")</td>
+                                                            </tr>
+                                                        </tfoot>
+                                                    </table>
+                                                </div>
+                                            </div>
+
+                                            <div class="ai-note">
+                                                <i class="ti ti-info-circle" aria-hidden="true"></i>
+                                                <span>Same invoice number, customer, date, items, units and quantities as the saved invoice@(total.IsFile ? ", and the same file amounts" : ""). Nothing was saved again. Company amount uses today's company prices, so it can differ from the file.</span>
+                                            </div>
+                                        }
+                                    </section>
+                                </div>
+                                <div class="modal-footer-ent ai-footer">
+                                    @if (sel is not null && selIndex >= 0)
+                                    {
+                                        <span class="ai-pos">@((selIndex + 1).ToString("N0")) of @shown.Count.ToString("N0")</span>
+                                        <button type="button" class="btn-close-modal" disabled="@(selIndex <= 0)" @onclick="() => selectedAlreadyImported = shown[selIndex - 1]">
+                                            <i class="ti ti-chevron-left" aria-hidden="true"></i> Previous
+                                        </button>
+                                        <button type="button" class="btn-close-modal" disabled="@(selIndex >= shown.Count - 1)" @onclick="() => selectedAlreadyImported = shown[selIndex + 1]">
+                                            Next <i class="ti ti-chevron-right" aria-hidden="true"></i>
+                                        </button>
+                                    }
+                                    <button type="button" class="btn-close-modal ai-close" @onclick="CloseAlreadyImportedList">Close</button>
+                                </div>
                             </div>
                         </div>
                     }
@@ -1155,7 +1636,7 @@
                     }
 
 <ConfirmModal Show="showCommitConfirmModal" Title="Commit selected invoices"
-              Message="@($"Commit {GetSelectedInvoiceCount()} selected invoice(s)?")" OnYes="ConfirmCommit" OnNo="CancelCommit"
+              Message="@CommitConfirmMessage()" OnYes="ConfirmCommit" OnNo="CancelCommit"
               CloseOnOverlayClick="true" />
 
 @code {
@@ -1182,13 +1663,29 @@
     private bool hasCommitted;
     private bool wasShown;
     private int commitSavedCount;
+    private int commitUpdatedCount;
     private int commitFailedCount;
+    private int commitAlreadyImportedCount;
+    private bool showAlreadyImported;
+    private bool showAlreadyImportedList;
+    private bool showAmountDetails;
+    private string alreadyImportedSearch = string.Empty;
+    private List<PreparedInvoice>? alreadyImportedList;
+    private string alreadyImportedMonth = string.Empty;
+    private PreparedInvoice? selectedAlreadyImported;
     private string? commitError;
     private string? selectedErrorFilter;
     private string? selectedConflictFilter;
     private string? selectedWarningKindFilter;
     private int? bulkApplyCandidateId;
     private HashSet<string> expandedCards = new();
+    private HashSet<string> collapsedErrorCards = new();
+
+    private void ToggleErrorCard(string key)
+    {
+        if (!collapsedErrorCards.Remove(key))
+            collapsedErrorCards.Add(key);
+    }
     private string searchTerm = string.Empty;
     private InvoiceSortMode sortMode = InvoiceSortMode.RowAscending;
     private int? selectedSheetFilter;
@@ -1224,6 +1721,8 @@
     private string? _groupedIssuesCacheFilter;
     private List<FilterGroupCardViewModel>? _cachedItemGroups;
     private string? _cachedItemGroupsFilter;
+    private ImportReconciliationSummary? _cachedReconciliation;
+    private ImportSalesInvoiceResult? _cachedReconciliationFor;
 
     private void InvalidateCaches()
     {
@@ -1235,6 +1734,7 @@
         _cachedItemGroups = null;
         _cachedItemGroupsFilter = null;
         _cachedSheetInvoiceCounts = null;
+        _cachedReconciliation = null;
     }
 
     protected override void OnParametersSet()
@@ -1245,6 +1745,11 @@
             selectedSheetFilter = null;
             showSheetBreakdown = false;
             showMonthTotals = false;
+            showAlreadyImported = false;
+            showAmountDetails = false;
+            showAlreadyImportedList = false;
+            alreadyImportedList = null;
+            selectedAlreadyImported = null;
             hasCommitted = false;
             commitError = null;
             customerChoiceError = null;
@@ -1253,7 +1758,7 @@
 
             foreach (var p in ImportResult?.PreparedInvoices ?? new List<PreparedInvoice>())
             {
-                if (!p.IsSaved) p.Selected = false;
+                if (!p.IsResolved) p.Selected = false;
             }
         }
         else if (!Show) { wasShown = false; }
@@ -1267,6 +1772,17 @@
         filePicksSummary = await ApplyPicksFromFileAsync(ImportResult);
         InvalidateCaches();
     }
+
+    // Rows that are exactly the same (item, unit, free, qty, file amount) may be a copy-paste mistake; both are still counted.
+    private static IEnumerable<string> RepeatedRowNotes(PreparedInvoice p) => p.RawItems
+        .GroupBy(r => (r.Item.SubdItemId, r.Item.ItemsUomId, r.IsFreeItem, r.Item.Quantity, r.Item.BilledAmount))
+        .Select(g => (Name: g.First().Item.ItemName, Rows: g.SelectMany(r => r.Item.SourceRows ?? new List<SourceRowKey>()).Where(s => s.RowNumber > 0).ToList()))
+        .Where(g => RowNumbersOf(g.Rows).Count > 1)
+        .Select(g => $"{g.Name} is listed more than once with the same quantity and amount (rows {JoinRowNumbers(RowNumbersOf(g.Rows))}). Both are counted. If one is a copy-paste mistake, remove it and check the file again.");
+
+    private static bool OnSavedInvoice(PreparedInvoice p, ItemCandidateOption c) =>
+        p.DuplicateConflict?.Saved?.Lines.Any(l => l.SubdItemId == c.SubdItemId && l.ItemsUomId == c.ItemsUomId) == true;
+
 
     // A re-imported warning report carries the user's picks in its "Fix - Pick ..." columns.
     private async Task<FilePicksSummary?> ApplyPicksFromFileAsync(ImportSalesInvoiceResult result)
@@ -1304,7 +1820,7 @@
         // A snapshot: applying a customer can merge one invoice into another and remove it from the list.
         foreach (var p in result.PreparedInvoices.ToList())
         {
-            if (!result.PreparedInvoices.Contains(p) || p.Invoice is null || p.IsSaved || p.Issues.Count > 0) continue;
+            if (!result.PreparedInvoices.Contains(p) || p.Invoice is null || p.IsResolved || p.Issues.Count > 0) continue;
 
             var rows = p.RawItems.SelectMany(r => r.Item.SourceRows.Select(s => (Source: s, r.Item.LineItemId))).ToList();
 
@@ -1393,9 +1909,20 @@
     private static bool IsSelectedReady(InvoiceCardViewModel c) =>
         IsReady(c) && c.Prepared!.Selected;
 
+    private int GetUpdateCount() => GetInvoiceCards().Count(c => IsSelectedReady(c) && c.Prepared!.IsSavedInvoiceUpdate);
+
     private bool CanCommit => GetInvoiceCards().Any(IsSelectedReady);
 
     private int GetSelectedInvoiceCount() => GetInvoiceCards().Count(IsSelectedReady);
+
+    private string CommitConfirmMessage()
+    {
+        var updates = GetUpdateCount();
+        var adds = GetSelectedInvoiceCount() - updates;
+        if (updates == 0) return $"Commit {adds} selected invoice(s)?";
+        var update = $"{updates} saved invoice(s) will be updated: their lines are replaced with the file's lines.";
+        return adds == 0 ? $"{update} Continue?" : $"Commit {adds} new invoice(s)? {update}";
+    }
 
     // Tabs
     private string GetTabClass(InvoiceCardFilter filter) => filter switch
@@ -1415,7 +1942,27 @@
         customerChoiceError = null;
         selectedCustomerFilter = null;
         bulkCustomerId = null;
+        validKindFilter = null;
     }
+
+    // Valid tab: null = all, "new" = will be created, "update" = replaces a saved invoice's lines.
+    private string? validKindFilter;
+
+    private bool ValidKindFilterUseful()
+    {
+        if (validKindFilter is null) return false;
+        var valid = GetInvoiceCards().Where(IsValidCard).ToList();
+        var updates = valid.Count(c => c.Prepared?.IsSavedInvoiceUpdate == true);
+        return updates > 0 && updates < valid.Count;
+    }
+
+    // A filter left on from before is ignored once one side is empty (its dropdown is hidden then).
+    private bool MatchesValidKind(InvoiceCardViewModel c) => !ValidKindFilterUseful() ? true : validKindFilter switch
+    {
+        "update" => c.Prepared?.IsSavedInvoiceUpdate == true,
+        "new" => c.Prepared?.IsSavedInvoiceUpdate != true,
+        _ => true
+    };
 
     private void ToggleExpand(string key)
     {
@@ -1464,7 +2011,7 @@
 
         var cards = new List<InvoiceCardViewModel>();
 
-        foreach (var prepared in ImportResult.PreparedInvoices ?? new List<PreparedInvoice>())
+        foreach (var prepared in (ImportResult.PreparedInvoices ?? new List<PreparedInvoice>()).Where(p => !p.IsAlreadyImported))
         {
             var matchingIssues = (prepared.Issues ?? new List<ImportSalesInvoiceIssue>())
                 .GroupBy(issue => new { issue.SheetIndex, issue.RowNumber, issue.InvoiceNumber, issue.ColumnName, issue.Message })
@@ -1590,7 +2137,7 @@ long.MaxValue)
                 .Where(CardMatchesSelectedConflict)
                 .Where(CardMatchesSelectedCustomer)
                 .ToList(),
-            _ => cards.Where(IsValidCard).ToList()
+            _ => cards.Where(IsValidCard).Where(MatchesValidKind).ToList()
         };
 
         if (selectedSheetFilter is int sheetIdx)
@@ -1842,7 +2389,38 @@ i.SheetIndex))
         return false;
     }
 
-    private sealed record GroupedIssue(string? Message, List<SourceRowKey> Rows);
+    private sealed record GroupedIssue(string? Message, List<SourceRowKey> Rows, string Type = "", string? Code = null,
+        string? Column = null, List<string>? Values = null, bool MoreValues = false);
+
+    private const int MaxShownValues = 5;
+
+    // The file values worth showing: not empty, not the invoice number, not a copy of the message.
+    private static (List<string> Values, bool More) ShownValues(IEnumerable<ImportSalesInvoiceIssue> issues, string? message)
+    {
+        var values = issues
+            .Where(i => !string.IsNullOrWhiteSpace(i.Value)
+                        && !string.Equals(i.Value!.Trim(), i.InvoiceNumber?.Trim(), StringComparison.OrdinalIgnoreCase)
+                        && !string.Equals(i.Value.Trim(), message?.Trim(), StringComparison.Ordinal))
+            .Select(i => i.Value!.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .Take(MaxShownValues + 1)
+            .ToList();
+        var more = values.Count > MaxShownValues;
+        return (more ? values.Take(MaxShownValues).ToList() : values, more);
+    }
+
+    private static string ColumnLabel(string? column) => (column ?? string.Empty).Trim() switch
+    {
+        "" => string.Empty,
+        "SkuCode" => "Item",
+        "ItemName" => "Item name",
+        "CustomerCode" => "Customer",
+        "SalesManName" => "Salesman",
+        "OrderType" => "Order type",
+        "NetAmount" => "Net amount",
+        "InvoiceDate" => "Invoice date",
+        var c => c
+    };
 
     private List<GroupedIssue> GetGroupedIssues(InvoiceCardViewModel card, string? filter)
     {
@@ -1859,14 +2437,27 @@ i.SheetIndex))
             visibleIssues = visibleIssues.Where(i => NormalizeSalesIssueType(i) == filter);
 
         var grouped = visibleIssues
-            .GroupBy(i => i.Message?.Trim())
-            .Select(g => new GroupedIssue(
-                g.Key,
-                g.Select(i => i.Source)
-                    .Where(r => r.RowNumber > 0)
-                    .Distinct()
-                    .OrderBy(r => r.SheetIndex).ThenBy(r => r.RowNumber)
-                    .ToList()))
+            .GroupBy(i => (Message: i.Message?.Trim(), Column: i.ColumnName?.Trim() ?? string.Empty))
+            .Select(g =>
+            {
+                var first = g.First();
+                var type = NormalizeSalesIssueType(first);
+                var (values, more) = type is "Saved With Different Details" or "Number Used In Another Month"
+                    ? (new List<string>(), false)
+                    : ShownValues(g, g.Key.Message);
+                return new GroupedIssue(
+                    g.Key.Message,
+                    g.Select(i => i.Source)
+                        .Where(r => r.RowNumber > 0)
+                        .Distinct()
+                        .OrderBy(r => r.SheetIndex).ThenBy(r => r.RowNumber)
+                        .ToList(),
+                    type,
+                    g.Select(i => i.Code).FirstOrDefault(c => !string.IsNullOrWhiteSpace(c)),
+                    g.Key.Column,
+                    values,
+                    more);
+            })
             .Where(g => !string.IsNullOrWhiteSpace(g.Message))
             .OrderBy(g => g.Message, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -1906,6 +2497,8 @@ i.SheetIndex))
     {
         if (issue == null) return string.Empty;
         if (issue.IsHoldNote) return "On Hold";
+        if (issue.Code == ImportErrorTypes.InvoiceChangedCopy) return "Saved With Different Details";
+        if (issue.Code == ImportErrorTypes.InvoiceNumberReused) return "Number Used In Another Month";
 
         var col = (issue.ColumnName ?? string.Empty).Trim().ToLowerInvariant();
         var msg = NormalizeMessage(issue.Message).ToLowerInvariant();
@@ -2104,6 +2697,8 @@ i.SheetIndex))
     private static string? ErrorTypeDescription(string type) => type switch
     {
         "Already Exists" => "Sales invoice code is already in the system",
+        "Saved With Different Details" => "A saved invoice with this number has a different date or lines",
+        "Number Used In Another Month" => "A saved invoice with this number is from another month",
         "Duplicate Invoice Code" => "The same invoice code is used more than once",
         "Customer Not Found" => "Customer code isn't mapped for this subdistributor",
         "SKU Not Found" => "Item code doesn't match any SKU",
@@ -2160,7 +2755,7 @@ i.SheetIndex))
     // Does this invoice go into the warning report?
     private static bool InWarningReport(PreparedInvoice? p, bool hasErrors, IReadOnlyCollection<string> kinds, WarningStatusScope status)
     {
-        if (p?.Invoice is null || hasErrors || p.IsSaved) return false;
+        if (p?.Invoice is null || hasErrors || p.IsResolved) return false;
         bool Wanted(ChoiceKind k, bool confirmed) => kinds.Contains(k.ToString()) && status switch
         {
             WarningStatusScope.Pending => !confirmed,
@@ -2492,23 +3087,24 @@ i.SheetIndex))
     private void ConfirmChoice(InvoiceCardViewModel card, PendingItemChoice choice)
     {
         choice.Confirm();
+        if (card.Prepared is { } p) ResolveAgainstSaved(p);
         InvalidateCaches();
     }
 
-    private static void ApplyCandidate(PreparedInvoice prepared, PendingItemChoice choice, ItemCandidateOption candidate)
+    // The saved-invoice comparison ran with the default picks; once every pick is confirmed, an exact match is already imported.
+    private static void ResolveAgainstSaved(PreparedInvoice p)
     {
-        foreach (var raw in prepared.RawItems.Where(r => r.Item.LineItemId == choice.LineItemId))
-        {
-            raw.Item.SubdItemId = candidate.SubdItemId;
-            raw.Item.ItemCode = candidate.SubdItemCode;
-            raw.Item.ItemName = candidate.ItemName;
-            raw.Item.ItemsUomId = candidate.ItemsUomId;
-            raw.Item.UomName = candidate.UomName;
-            raw.Item.Amount = (raw.IsFreeItem ? 0m : candidate.UnitPrice) * raw.Item.Quantity;
-        }
-
-        prepared.Items = ImportSalesInvoiceService.BuildAggregatedItems(prepared.RawItems, prepared.Invoice?.OrderType);
+        if (p.HasUnresolvedDecisions || p.IsResolved || p.HasErrors) return;
+        if (p is not { DuplicateConflict: { Kind: DuplicateKind.ChangedCopy, Saved: { } saved }, Invoice: { } invoice }) return;
+        var lines = (p.Items ?? new List<InputItemModel>()).Select(ComparableLine.From).ToList();
+        if (!InvoiceComparer.AreIdentical(saved.SalesInvoiceDate, saved.Lines, invoice.InvoiceDate, lines)) return;
+        p.DuplicateConflict = null;
+        p.Selected = false;
+        p.MarkAlreadyImported(saved.SalesInvoiceId, saved.SalesInvoiceDate, "Matches the saved invoice after your picks, so it was skipped.");
     }
+
+    private static void ApplyCandidate(PreparedInvoice prepared, PendingItemChoice choice, ItemCandidateOption candidate) =>
+        ImportSalesInvoiceService.ApplyItemCandidate(prepared, choice, candidate);
 
     // Selection
     private void OnSelectChanged(InvoiceCardViewModel card, object? value)
@@ -2522,7 +3118,7 @@ i.SheetIndex))
         if (checkedValue is not bool isChecked) return;
         foreach (var card in cards)
         {
-            if (card.Prepared == null || card.Prepared.IsSaved) continue;
+            if (card.Prepared == null || card.Prepared.IsResolved) continue;
             card.Prepared.TrySetSelected(isChecked);
         }
     }
@@ -2560,7 +3156,7 @@ i.SheetIndex))
             await Task.Yield();
             await Commit();
 
-            foreach (var p in toCommit.Where(p => !p.IsSaved))
+            foreach (var p in toCommit.Where(p => !p.IsResolved))
             {
                 if ((p.Issues?.Count ?? 0) == 0)
                 {
@@ -2578,7 +3174,9 @@ i.SheetIndex))
             InvalidateCaches();
 
             commitSavedCount = toCommit.Count(p => p.IsSaved);
-            commitFailedCount = toCommit.Count - commitSavedCount;
+            commitUpdatedCount = toCommit.Count(p => p.UpdatedSavedInvoiceId is not null);
+            commitAlreadyImportedCount = toCommit.Count(p => p.IsAlreadyImported);
+            commitFailedCount = toCommit.Count - commitSavedCount - commitAlreadyImportedCount;
             hasCommitted = true;
         }
         catch (Exception ex)
@@ -2635,6 +3233,7 @@ i.SheetIndex))
             !ReferenceEquals(o, p) && o.Invoice != null && o.Issues.Count == 0
             && SameInvoiceNumber(o, p)
             && o.OrderTypeKey == p.OrderTypeKey && o.SalesManKey == p.SalesManKey
+            && o.PeriodKey == p.PeriodKey
             && (o.CustomerChoice == null || o.CustomerChoice.IsConfirmed) // other side is settled
             && o.Invoice.CustomerId != customerId);
 
@@ -2857,12 +3456,258 @@ null;
         if (c.Prepared?.IsSaved == true) return "Saved";
         if (ReadOnly) return "Preview only. Can't be selected or committed";
         if (HasWarningOnly(c)) return "Can't be selected until every decision is confirmed";
+        if (IsReady(c) && c.Prepared!.IsSavedInvoiceUpdate)
+            return c.Prepared.Selected ? "Will update the saved invoice when you commit" : "Select to update the saved invoice with this file";
         if (IsReady(c)) return "Ready to select and commit";
         return "Can't be selected or committed";
     }
 
+    private string NotImportedFooter => ReadOnly
+        ? "Preview only. Can't be selected or committed"
+        : "Not imported. Fix this invoice and check the file again. Other valid invoices can still be committed.";
+
+    // Built only while the card is expanded; null unless this issue is a conflict with a saved invoice.
+    private static InvoiceDiffResult? ConflictDiff(InvoiceCardViewModel card, GroupedIssue issue)
+    {
+        if (issue.Type is not ("Saved With Different Details" or "Number Used In Another Month")) return null;
+        if (card.Prepared is not { DuplicateConflict.Saved: { } saved, Invoice: { } invoice } prepared) return null;
+        var fileLines = (prepared.Items ?? new List<InputItemModel>()).Select(ComparableLine.From).ToList();
+        return InvoiceDiff.Compare(saved.SalesInvoiceDate, saved.Lines, invoice.InvoiceDate, fileLines);
+    }
+
+    private static InvoiceDiffResult? SavedDiff(PreparedInvoice p) =>
+        p is { DuplicateConflict.Saved: { } saved, Invoice: { } invoice }
+            ? InvoiceDiff.Compare(saved.SalesInvoiceDate, saved.Lines, invoice.InvoiceDate, (p.Items ?? new List<InputItemModel>()).Select(ComparableLine.From).ToList())
+            : null;
+
+    private RenderFragment ConflictDiffView(InvoiceDiffResult diff) =>
+    @<div class="cd">
+        <div class="cd-chips">
+            <span class="cd-chip @(diff.DateDiffers ? "bad" : "")">
+                Date <b>@(diff.DateDiffers ? $"{diff.SavedDate:MMM d} → {diff.FileDate:MMM d, yyyy}" : "same")</b>
+            </span>
+            <span class="cd-chip @(diff.SavedLines != diff.FileLines ? "bad" : "")">
+                Lines <b>@(diff.SavedLines == diff.FileLines ? $"{diff.FileLines} (same)" : $"{diff.SavedLines} → {diff.FileLines}")</b>
+            </span>
+            @if (diff.TotalDifference is decimal td)
+            {
+                <span class="cd-chip @(td != 0m ? "bad" : "")">
+                    File amount <b>@(td == 0m ? "same" : $"₱{diff.SavedTotal:N2} → ₱{diff.FileTotal:N2} ({SignedPeso(td)})")</b>
+                </span>
+            }
+            else
+            {
+                <span class="cd-chip na" title="The saved invoice was imported before file amounts were kept (or the file has no amounts), so only items, units and quantities are compared.">
+                    File amount <b>not compared</b> <i class="ti ti-info-circle" aria-hidden="true"></i>
+                </span>
+            }
+        </div>
+
+        @if (diff.Lines.Count > 0)
+        {
+            <table class="cd-lines">
+                <thead>
+                    <tr><th>Item</th><th>Unit</th><th class="r">Saved</th><th class="r">File</th><th>Change</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var dl in diff.Lines)
+                    {
+                        <tr>
+                            <td class="wrap">
+                                <span class="cd-item">@dl.ItemName</span>
+                                @if (dl.IsFree)
+                                {
+                                    <span class="cd-free">Free</span>
+                                }
+                            </td>
+                            <td>@dl.UomName</td>
+                            <td class="r">@LineSide(dl.SavedQuantity, dl.SavedAmount, dl)</td>
+                            <td class="r">@LineSide(dl.FileQuantity, dl.FileAmount, dl)</td>
+                            <td><span class="cd-tag cd-tag-@dl.Status.ToString().ToLowerInvariant()">@LineDiffLabel(dl)</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        else if (diff.DateDiffers)
+        {
+            <div class="cd-note">The lines are the same; only the date is different.</div>
+        }
+        @if (diff.TotalNotExplainedByLines)
+        {
+            <div class="cd-note">The totals differ, but no single line has a different amount (rounding across lines).</div>
+        }
+    </div>;
+
+    private sealed record FileLine(SourceRowKey Source, string? Sku, string? Item, string? Uom, string? Qty, string? Amount);
+
+    private static readonly string[] QuantityFieldKeys = { "Quantity", "CaseQuantity", "DozenQuantity", "PieceQuantity", "InBoxQuantity" };
+    private const int MaxFileLines = 5;
+
+    // The rows behind an error, as they are in the file. Only for rows that name an item.
+    private List<FileLine> FileLinesOf(GroupedIssue issue)
+    {
+        if (ImportResult?.RawValuesByRow is not { } raw) return new();
+        var lines = new List<FileLine>();
+        foreach (var key in issue.Rows.Where(r => r.RowNumber > 0).Distinct().OrderBy(r => r.SheetIndex).ThenBy(r => r.RowNumber).Take(MaxFileLines))
+        {
+            if (!raw.TryGetValue(key, out var v)) continue;
+            string? Get(string f) => v.TryGetValue(f, out var x) && !string.IsNullOrWhiteSpace(x) ? x.Trim() : null;
+            var sku = Get("SkuCode");
+            var item = Get("ItemName");
+            if (sku is null && item is null) continue;
+            var qtys = QuantityFieldKeys.Where(v.ContainsKey).Select(f => (Field: f, Value: Get(f))).Where(q => q.Value != null).ToList();
+            var qty = qtys.Count switch
+            {
+                0 => null,
+                1 when qtys[0].Field == "Quantity" || QuantityFieldKeys.Count(v.ContainsKey) == 1 => qtys[0].Value,
+                _ => string.Join(" · ", qtys.Select(q => $"{q.Field.Replace("Quantity", "").Replace("InBox", "In box")} {q.Value}"))
+            };
+            lines.Add(new FileLine(key, sku, item, Get("UnitOfMeasure"), qty, Get("NetAmount")));
+        }
+        return lines;
+    }
+
+    private RenderFragment FileLinesView(List<FileLine> lines, string? column, int totalRows) =>
+    @<div class="fl">
+        @{
+            var showSku = column == "SkuCode" || lines.Any(l => l.Sku != null);
+            var showAmount = column == "NetAmount" || lines.Any(l => l.Amount != null);
+            var qtyBad = column != null && QuantityFieldKeys.Contains(column);
+        }
+        <table class="fl-tbl">
+            <thead>
+                <tr>
+                    <th class="fl-row">Row</th>
+                    @if (showSku) { <th>SKU</th> }
+                    <th>Item</th>
+                    <th>UOM</th>
+                    <th class="r">Qty</th>
+                    @if (showAmount) { <th class="r">Amount</th> }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var l in lines)
+                {
+                    <tr>
+                        <td class="mono fl-row">@RowTokenOf(l.Source)</td>
+                        @if (showSku) { <td class="mono"><span class="@(column == "SkuCode" ? "fl-bad" : "")">@(l.Sku ?? "—")</span></td> }
+                        <td class="wrap"><span class="@(column == "ItemName" ? "fl-bad" : "")">@(l.Item ?? "—")</span></td>
+                        <td><span class="@(column == "UnitOfMeasure" ? "fl-bad" : "")">@(l.Uom ?? "—")</span></td>
+                        <td class="r"><span class="@(qtyBad ? "fl-bad" : "")">@(l.Qty ?? "—")</span></td>
+                        @if (showAmount) { <td class="r"><span class="@(column == "NetAmount" ? "fl-bad" : "")">@(l.Amount ?? "—")</span></td> }
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @if (totalRows > lines.Count)
+        {
+            <div class="fl-more">Showing @lines.Count of @totalRows rows.</div>
+        }
+    </div>;
+
+    // One short sentence per difference, e.g. "SCP-PERLA BAR WHITE is free in the file but paid on the saved invoice".
+    private static string DiffReasons(InvoiceDiffResult d, int max = 2)
+    {
+        var reasons = new List<string>();
+        if (d.DateDiffers) reasons.Add($"the date is {d.FileDate:MMM d, yyyy} in the file but {d.SavedDate:MMM d, yyyy} on the saved invoice");
+
+        var onlySaved = d.Lines.Where(l => l.Status == LineDiffStatus.OnlyInSaved).ToList();
+        var handled = new HashSet<LineDiff>();
+        foreach (var f in d.Lines.Where(l => l.Status == LineDiffStatus.OnlyInFile))
+        {
+            // e.g. saved 5 paid, file 4 paid + 1 free
+            var split = d.Lines.FirstOrDefault(c => c.Status == LineDiffStatus.Changed && !handled.Contains(c)
+                && c.SubdItemId == f.SubdItemId && c.ItemsUomId == f.ItemsUomId && c.IsFree != f.IsFree
+                && c.SavedQuantity - c.FileQuantity == f.FileQuantity);
+            if (split is not null)
+            {
+                handled.Add(split);
+                reasons.Add($"{f.ItemName}: {f.FileQuantity} of the {split.SavedQuantity} is marked {(f.IsFree ? "free" : "paid")} in the file, but all are {(f.IsFree ? "paid" : "free")} on the saved invoice");
+                continue;
+            }
+            var freeSwap = onlySaved.FirstOrDefault(s => s.SubdItemId == f.SubdItemId && s.ItemsUomId == f.ItemsUomId && s.IsFree != f.IsFree);
+            var unitSwap = freeSwap ?? onlySaved.FirstOrDefault(s => s.SubdItemId == f.SubdItemId && s.IsFree == f.IsFree);
+            if (freeSwap is not null)
+            {
+                onlySaved.Remove(freeSwap);
+                reasons.Add($"{f.ItemName} is {(f.IsFree ? "free" : "paid")} in the file but {(f.IsFree ? "paid" : "free")} on the saved invoice");
+            }
+            else if (unitSwap is not null)
+            {
+                onlySaved.Remove(unitSwap);
+                reasons.Add($"{f.ItemName} is in {f.UomName} in the file but {unitSwap.UomName} on the saved invoice");
+            }
+            else reasons.Add($"{f.ItemName} is in the file but not on the saved invoice");
+        }
+        reasons.AddRange(onlySaved.Select(s => $"{s.ItemName} is on the saved invoice but not in the file"));
+
+        foreach (var c in d.Lines.Where(l => l.Status is LineDiffStatus.Changed or LineDiffStatus.Repeated && !handled.Contains(l)))
+        {
+            if (c.QuantityDiffers) reasons.Add($"{c.ItemName} qty is {c.FileQuantity} in the file but {c.SavedQuantity} on the saved invoice");
+            else if (c.AmountDiffers) reasons.Add($"{c.ItemName} amount is ₱{c.FileAmount:N2} in the file but ₱{c.SavedAmount:N2} on the saved invoice");
+        }
+
+        if (reasons.Count == 0 && d.TotalNotExplainedByLines) reasons.Add("the totals differ by a few centavos (rounding)");
+        if (reasons.Count == 0) return string.Empty;
+        var text = string.Join("; ", reasons.Take(max));
+        return reasons.Count > max ? $"{text}; and {reasons.Count - max} more (highlighted in the lines)" : text;
+    }
+
+    private static string DiffRowTag(LineDiff d) => d.Status switch
+    {
+        LineDiffStatus.OnlyInFile => "New line",
+        LineDiffStatus.Repeated => "Changed (listed more than once)",
+        _ => d.QuantityDiffers && d.AmountDiffers ? "Qty and amount changed" : d.QuantityDiffers ? "Qty changed" : "Amount changed"
+    };
+
+    private static string DiffRowTitle(LineDiff d) => d.Status switch
+    {
+        LineDiffStatus.OnlyInFile => "Not in the saved invoice. It will be added.",
+        LineDiffStatus.Repeated => $"Saved quantity {d.SavedQuantity}, file quantity {d.FileQuantity} (all rows of this item).",
+        _ => !d.AmountCompared && !d.IsFree
+            ? "Struck-through values are the saved invoice's. File amounts weren't compared because the saved invoice has none."
+            : "Struck-through values are the saved invoice's."
+    };
+
+    private static string ConflictTitle(string type) => type == "Number Used In Another Month"
+        ? "A saved invoice with this number is from another month. It may be a new invoice reusing the number."
+        : "This invoice number is already saved with different details. The saved invoice was not changed.";
+
+    private static string SignedPeso(decimal value) => value < 0 ? $"−₱{Math.Abs(value):N2}" : $"+₱{value:N2}";
+
+    private static RenderFragment LineSide(int? qty, decimal? amount, LineDiff d) => builder =>
+    {
+        if (qty is null)
+        {
+            builder.AddContent(0, "—");
+            return;
+        }
+        var showAmount = amount.HasValue && (d.AmountCompared || d.Status is LineDiffStatus.OnlyInSaved or LineDiffStatus.OnlyInFile);
+        builder.OpenElement(1, "span");
+        builder.AddAttribute(2, "class", d.QuantityDiffers ? "cd-chg" : null);
+        builder.AddContent(3, qty.Value.ToString("N0"));
+        builder.CloseElement();
+        if (!showAmount) return;
+        builder.AddContent(4, " · ");
+        builder.OpenElement(5, "span");
+        builder.AddAttribute(6, "class", d.AmountDiffers ? "cd-chg" : null);
+        builder.AddContent(7, $"₱{amount!.Value:N2}");
+        builder.CloseElement();
+    };
+
+    private static string LineDiffLabel(LineDiff d) => d.Status switch
+    {
+        LineDiffStatus.OnlyInSaved => "Only in saved invoice",
+        LineDiffStatus.OnlyInFile => "Only in this file",
+        LineDiffStatus.Repeated => "Listed more than once",
+        _ => d.QuantityDiffers && d.AmountDiffers ? "Quantity and amount"
+            : d.QuantityDiffers ? (d.AmountCompared || d.IsFree ? "Quantity" : "Quantity (amount not compared)")
+            : "Amount"
+    };
+
     private bool CardFooterGood(InvoiceCardViewModel c) =>
-        !ReadOnly && (c.Prepared?.IsSaved == true || IsReady(c));
+        !ReadOnly && (c.Prepared?.IsResolved == true || IsReady(c));
 
 
     // Company amount vs file amount: difference = company − file.
@@ -2883,6 +3728,103 @@ Months)
         var company = items.Sum(i => i.Amount);
         return (file, company, company - file);
     }
+
+    private ImportReconciliationSummary GetReconciliation()
+    {
+        if (_cachedReconciliation is null || !ReferenceEquals(_cachedReconciliationFor, ImportResult))
+        {
+            _cachedReconciliation = ImportResult is null
+                ? new ImportReconciliationSummary(Array.Empty<OutcomeTotal>(), 0, 0m, 0, Array.Empty<SourceRowKey>(), false, 0m)
+                : ImportReconciliation.Build(ImportResult);
+            _cachedReconciliationFor = ImportResult;
+        }
+        return _cachedReconciliation;
+    }
+
+    private int AlreadyImportedCount() => ImportResult?.PreparedInvoices.Count(p => p.IsAlreadyImported) ?? 0;
+
+    // Every invoice in the file was already saved before this check: nothing to review or commit.
+    private bool AllCaughtUp => !ReadOnly && ImportResult != null && AlreadyImportedCount() > 0
+        && !GetInvoiceCards().Any() && !GetGlobalIssues().Any();
+
+    private (int Rows, DateOnly? From, DateOnly? To) AlreadyImportedSummary()
+    {
+        var already = (ImportResult?.PreparedInvoices ?? new List<PreparedInvoice>()).Where(p => p.IsAlreadyImported && p.Invoice != null).ToList();
+        if (already.Count == 0) return (0, null, null);
+        return (already.Sum(p => p.SourceRows.Count), already.Min(p => p.Invoice.InvoiceDate), already.Max(p => p.Invoice.InvoiceDate));
+    }
+
+    // Built only when the list is opened.
+    private void OpenAlreadyImportedList()
+    {
+        showAlreadyImported = false;
+        alreadyImportedSearch = string.Empty;
+        alreadyImportedMonth = string.Empty;
+        alreadyImportedList = (ImportResult?.PreparedInvoices ?? new List<PreparedInvoice>())
+            .Where(p => p.IsAlreadyImported)
+            .OrderBy(p => p.Invoice?.InvoiceDate).ThenBy(p => p.InvoiceNumber)
+            .ToList();
+        selectedAlreadyImported = alreadyImportedList.FirstOrDefault();
+        showAlreadyImportedList = true;
+    }
+
+    private void CloseAlreadyImportedList()
+    {
+        showAlreadyImportedList = false;
+        alreadyImportedList = null;
+        selectedAlreadyImported = null;
+    }
+
+    private List<PreparedInvoice> FilteredAlreadyImported(List<PreparedInvoice> list)
+    {
+        var term = alreadyImportedSearch.Trim();
+        if (term.Length == 0 && alreadyImportedMonth.Length == 0) return list;
+        return list.Where(p =>
+            (alreadyImportedMonth.Length == 0 || p.Invoice?.InvoiceDate.ToString("yyyy-MM") == alreadyImportedMonth)
+            && (term.Length == 0
+                || p.InvoiceNumber.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || (p.Invoice?.CustomerCode?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+                || (p.Invoice?.CustomerName?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+                || (p.Invoice?.SalesManName?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false))).ToList();
+    }
+
+    // The file's total when the file has amounts, otherwise the company total.
+    private static (decimal Amount, bool IsFile) AlreadyImportedTotal(PreparedInvoice p)
+    {
+        var items = p.Items ?? new List<InputItemModel>();
+        return items.Any(i => i.BilledAmount.HasValue)
+            ? (items.Sum(i => i.BilledAmount ?? 0m), true)
+            : (items.Sum(i => i.Amount), false);
+    }
+
+    private static string DisplayItemName(InputItemModel line) =>
+        line.IsFreeItem && line.ItemName.EndsWith(" (Free)", StringComparison.Ordinal) ? line.ItemName[..^7] : line.ItemName;
+
+    private void OpenAmountDetails()
+    {
+        showMonthTotals = false;
+        showAmountDetails = true;
+    }
+
+    private static string OutcomeLabel(RowOutcome outcome) => outcome switch
+    {
+        RowOutcome.Imported => "Imported",
+        RowOutcome.AlreadyImported => "Already imported (skipped)",
+        RowOutcome.Waiting => "Not committed yet",
+        RowOutcome.Blocked => "Blocked (invoice errors)",
+        RowOutcome.NotPrepared => "Not prepared (row errors)",
+        _ => outcome.ToString()
+    };
+
+    private static string OutcomeHelp(RowOutcome outcome) => outcome switch
+    {
+        RowOutcome.Imported => "Rows of invoices saved in this import.",
+        RowOutcome.AlreadyImported => "Rows of invoices that were already saved before, exactly the same. Nothing was saved again.",
+        RowOutcome.Waiting => "Rows of invoices that are ready or waiting for a decision, and not committed yet.",
+        RowOutcome.Blocked => "Rows of invoices that can't be imported: an invoice-level error, a duplicate number, or on hold because of another row.",
+        RowOutcome.NotPrepared => "Rows with their own error (customer, item, unit, date...), so they never became part of an invoice.",
+        _ => string.Empty
+    };
 
     private AmountTotals? BuildAmountTotals()
     {

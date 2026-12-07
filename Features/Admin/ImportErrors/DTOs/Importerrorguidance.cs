@@ -41,6 +41,12 @@ namespace STTproject.Features.Admin.ImportErrors.DTOs
             ["InvoiceInconsistent"] = new("Rows of the same invoice disagree with each other.",
                 "For example the same invoice number appears with different dates or customers.",
                 "Compare the rows of this invoice below (the other rows are marked Context). Decide which date or customer is right, make every row match in the source Excel file, then upload the file again."),
+            ["InvoiceChangedCopy"] = new("An invoice with this number, customer, order type and salesman is already saved for the same month, but the file shows a different date or different lines.",
+                "The subdistributor may have corrected the invoice and sent it again, or two different invoices were given the same number. The saved invoice was not changed.",
+                "Compare the saved invoice with the file. If the file is the corrected version, fix the saved invoice in Entriel (or delete it) and upload the file again. If the saved invoice is right, remove these rows from the source Excel file."),
+            ["InvoiceNumberReused"] = new("An invoice with this number, customer, order type and salesman is already saved, but it is from another month.",
+                "Some subdistributors start their invoice numbers again every month or year, so this may be a new invoice that only shares the number. Entriel can't save two invoices with the same number for the same customer, order type and salesman yet.",
+                "Check with the subdistributor whether this is a new invoice. If it is the same invoice with a wrong date, correct the date in the source Excel file and upload it again. If it is a new invoice, note how this subdistributor numbers its invoices and contact the Entriel team."),
             ["RequiredSheetMissing"] = new("The file does not contain a sheet the import needs.",
                 "The sheet may have been renamed or deleted before uploading.", "Restore the sheet in the source Excel file, then upload the file again."),
             ["AmbiguousSheet"] = new("A sheet in the uploaded file fits more than one sheet in the import template, so Entriel can't tell which one to read.",
@@ -88,7 +94,7 @@ namespace STTproject.Features.Admin.ImportErrors.DTOs
         {
             "SalesmanMissing", "CustomerNotFound", "InvoiceDateInvalid", "InvoiceDateMissing", "QuantityInvalid", "QuantityMissing", "SkuMissing", "CustomerMissing",
             "UomMissing", "InvoiceHeaderInvalid", "InvoiceInconsistent", "SkuNotFound", "UomNotFound", "RequiredSheetMissing", "MissingRequiredHeaders", "AmbiguousSheet", "NoQuantityColumnValue",
-            "FileUnreadable"
+            "FileUnreadable", "InvoiceChangedCopy", "InvoiceNumberReused"
         };
 
         private static string MappingHelp(string errorType) =>
