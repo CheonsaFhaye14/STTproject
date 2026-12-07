@@ -231,7 +231,7 @@
 </Modal>
 
 @code {
-    // ── Parameters ────────────────────────────────────────────────────────────
+    // Parameters
     [Parameter] public int? SalesInvoiceId { get; set; }
     [Parameter] public EventCallback onCancel { get; set; }
     [Parameter] public EventCallback OnRequestConfirm { get; set; }
@@ -240,7 +240,7 @@
     public CreateSalesInvoiceDto? PendingDto { get; private set; }
     public UpdateSalesInvoiceDto? PendingUpdateDto { get; private set; }
 
-    // ── State ─────────────────────────────────────────────────────────────────
+    // State
     private bool isViewMode = false;
     private bool isEdit => SalesInvoiceId.HasValue;
     private bool isSubmitting = false;
@@ -250,12 +250,12 @@
 
     private int? CurrentUserId => UserContextService.UserId;
 
-    // ── Dropdown data ─────────────────────────────────────────────────────────
+    // Dropdown data
     private List<SalesInvoiceSubDistributorDropdownItem> SubDistributors { get; set; } = new();
     private List<SalesInvoiceCustomerDropdownItem> Customers { get; set; } = new();
     private List<SalesInvoiceSubdItemDropdownItem> SubdItems { get; set; } = new();
 
-    // ── Header fields ─────────────────────────────────────────────────────────
+    // Header fields
     private int SubDistributorId { get; set; }
     private string? SelectedSubDistributorName { get; set; }
     private string? SalesInvoiceCode { get; set; }
@@ -265,13 +265,13 @@
     private string? OrderType { get; set; }
     private string? SalesMan { get; set; }
 
-    // ── Audit fields ──────────────────────────────────────────────────────────
+    // Audit fields
     private DateTime CreatedDate { get; set; }
     private DateTime? UpdatedDate { get; set; }
     private string? CreatedByName { get; set; }
     private string? UpdatedByName { get; set; }
 
-    // ── Line items ────────────────────────────────────────────────────────────
+    // Line items
     private List<LineItemModel> LineItems { get; set; } = new();
 
     private sealed class LineItemModel
@@ -292,7 +292,7 @@
         public string? PriceIssue { get; set; }
     }
 
-    // ── Lifecycle ─────────────────────────────────────────────────────────────
+    // Lifecycle
     protected override async Task OnInitializedAsync()
     {
         SubDistributors = await SalesInvoiceService.GetSubDistributorsAsync();
@@ -356,7 +356,7 @@
         SubdItems = await SalesInvoiceService.GetSubdItemsForDropdownAsync(subdId, invoiceDate);
     }
 
-    // ── Selection handlers ────────────────────────────────────────────────────
+    // Selection handlers
     private async Task OnSubDistributorSelected(SalesInvoiceSubDistributorDropdownItem? sd)
     {
         if (sd is null) return;
@@ -404,7 +404,7 @@
         return isCredit ? -abs : abs;
     }
 
-    // ── Validation ────────────────────────────────────────────────────────────
+    // Validation
     private bool Validate()
     {
         Errors = isEdit
@@ -444,7 +444,7 @@
         return !Errors.Any();
     }
 
-    // ── Submit (same two-step pattern as AddCustomer) ─────────────────────────
+    // Submit (same two-step pattern as AddCustomer)
     private async Task Submit()
     {
         foreach (var l in LineItems) RecalcLine(l);
@@ -576,7 +576,7 @@
         return Task.CompletedTask;
     }
 
-    // ── Line item helpers ─────────────────────────────────────────────────────
+    // Line item helpers
     private Task AddLine()
     {
         LineItems.Add(new LineItemModel());

@@ -17,7 +17,7 @@
         }
     </button>
     
-    @if (!string.IsNullOrWhiteSpace(Tooltip) && (isHovering || isFocused))
+    @if (!string.IsNullOrWhiteSpace(Tooltip) && isHovering)
     {
         <span class="btn-tooltip-bubble" role="tooltip" style="left:@(mouseX + 14)px; top:@(mouseY + 18)px;">
             @Tooltip
@@ -90,8 +90,7 @@
         transform: none;
     }
 
-    /* Stays applied as long as the button has focus — including right
-       after a click, since clicking also focuses the button. */
+    /* Stays applied as long as the button has focus. */
     .btn:focus,
     .btn:active,
     .btn:active:focus {
@@ -114,7 +113,7 @@
         fill: currentColor;
     }
 
-    /* ── Icon-only action button ── */
+    /* Icon-only action button */
     .icon-action-btn {
         display: inline-flex;
         align-items: center;
@@ -164,7 +163,7 @@
         color: #A33A3A;
     }
 
-    /* ── Tooltip ── */
+    /* Tooltip */
     .btn-tooltip-wrap {
         position: relative;
         display: inline-flex;
@@ -216,7 +215,6 @@
     [Parameter] public string? Tooltip { get; set; }
     [Parameter] public bool Active { get; set; }
     private bool isHovering;
-    private bool isFocused;
     private double mouseX;
     private double mouseY;
 

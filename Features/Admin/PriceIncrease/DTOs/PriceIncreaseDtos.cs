@@ -9,7 +9,7 @@ namespace STTproject.Features.Admin.PriceIncrease.DTOs
         public string? CompanyItemCode { get; set; }
         public decimal? StockPrice { get; set; }
         public decimal? PriceIncreaseAmount { get; set; }
-        /// <summary>Company price before / after this change.</summary>
+        // Company price before / after this change.
         public decimal? OldPrice { get; set; }
         public decimal? NewPrice { get; set; }
         public DateTime? EffectivityDate { get; set; }
@@ -22,7 +22,7 @@ namespace STTproject.Features.Admin.PriceIncrease.DTOs
         public DateTime CreatedDate { get; set; }
     }
 
-    /// <summary>One company item in the "By company item" view.</summary>
+    // One company item in the "By company item" view.
     public class CompanyItemPriceSummaryDto
     {
         public int CompanyItemId { get; set; }

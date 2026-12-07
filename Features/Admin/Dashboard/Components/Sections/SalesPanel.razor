@@ -9,7 +9,7 @@
 }
 
 <section class="panel p-sales">
-    @* ================= LEFT: totals + chart ================= *@
+    @* LEFT: totals + chart *@
     <div class="card pcard">
         <div class="pcard-head">
             <div class="head-text">
@@ -111,7 +111,7 @@
                 </div>
             </div>
 
-            @* ================= RIGHT: by sub distributor ================= *@
+            @* RIGHT: by sub distributor *@
             <div class="card pcard">
                 <div class="pcard-head">
                     <div class="head-text">
@@ -229,7 +229,7 @@ bool Future)
         if (firstRender) await WatchRowsAsync(rankBody, rowHeight: 40);
     }
 
-    // ---------- Labels ----------
+    // Labels
     private string PeriodName => year is null
         ? (years.Count > 0 ? $"All years ({years.Min()}–{years.Max()})" : "All years")
         : month is null ? $"{year}" : $"{DashFormat.MonthName(month.Value)} {year}";
@@ -241,7 +241,7 @@ bool Future)
     private string ChartTitle => (year is null ? "Yearly totals" : $"Monthly totals · {year}")
         + (selectedSubd is null ? "" : $" · {selectedSubd.SubdCode}");
 
-    // ---------- Filter actions ----------
+    // Filter actions
     private void OnYearChanged(string value)
     {
         year = int.TryParse(value, out var y) ? y : null;
@@ -278,7 +278,7 @@ bool Future)
         Recalculate();
     }
 
-    // ---------- Calculations (all in memory) ----------
+    // Calculations (all in memory)
     private IEnumerable<SalesMonthDto> InPeriod(IEnumerable<SalesMonthDto> rows) => rows.Where(m =>
         (year is null || m.Year == year) && (month is null || m.Month == month));
 

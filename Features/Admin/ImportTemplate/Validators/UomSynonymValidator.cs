@@ -5,11 +5,10 @@ namespace STTproject.Features.Admin.ImportTemplate.Validators;
 
 public static class UomSynonymValidator
 {
-    // Brackets are allowed only as one group at the end, like "pc (pack)": a subd's own unit that is
-    // written with a note. Anything else with brackets ("(pc)", "pc (a) b", "pc (") is a typo.
+    // Brackets are allowed only as one group at the end, like "pc.
     private static readonly Regex BracketedSpelling = new(@"^[^()]+\s\([^()]+\)$", RegexOptions.Compiled);
 
-    /// <summary>Checks one already-normalized spelling. Null when it's fine.</summary>
+    // Checks one already-normalized spelling.
     public static string? CheckSpelling(string spelling)
     {
         if (spelling.Length == 0)
@@ -21,10 +20,7 @@ public static class UomSynonymValidator
         return null;
     }
 
-    /// <summary>
-    /// Validates every group of one scope together, inactive ones included: an inactive group still owns its spellings,
-    /// because the database allows a spelling only once per scope.
-    /// </summary>
+    // Validates every group of one scope together, inactive ones included.
     public static List<string> Validate(IReadOnlyList<UomSynonymGroupEditDto> groups)
     {
         var errors = new List<string>();

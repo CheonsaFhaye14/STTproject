@@ -1,19 +1,19 @@
 namespace STTproject.Features.Admin.ImportErrors.DTOs
 {
-    /// <summary>One row of the "All Errors" view: one unique ImportError.</summary>
+    // One row of the "All Errors" view: one unique ImportError.
     public class ImportErrorListDto
     {
         public int ImportErrorId { get; set; }
         public string ErrorType { get; set; } = string.Empty;
         public string? FieldName { get; set; }
 
-        /// <summary>The problematic value from the Excel file (see ImportErrorPresentation.ExtractProblemValue).</summary>
+        // The problematic value from the Excel file (see ImportErrorPresentation.ExtractProblemValue).
         public string Value { get; set; } = string.Empty;
 
         public int? SubDistributorId { get; set; }
         public string? SubDistributorName { get; set; }
 
-        /// <summary>Sum of ImportErrorBatch.Occurrences across every batch this error appeared in.</summary>
+        // Sum of ImportErrorBatch.Occurrences across every batch this error appeared in.
         public int Occurrences { get; set; }
         public DateTime? LastSeenAt { get; set; }
 
@@ -22,7 +22,7 @@ namespace STTproject.Features.Admin.ImportErrors.DTOs
         public DateTime? ResolvedAt { get; set; }
     }
 
-    /// <summary>One row of the "By Import File" view: one ImportBatch that has errors.</summary>
+    // One row of the "By Import File" view: one ImportBatch that has errors.
     public class ImportBatchListDto
     {
         public int ImportBatchId { get; set; }
@@ -32,11 +32,11 @@ namespace STTproject.Features.Admin.ImportErrors.DTOs
         public string BatchStatus { get; set; } = string.Empty;
         public DateTime UploadedAt { get; set; }
 
-        /// <summary>Distinct ImportErrors linked to this batch (ImportErrorBatch rows).</summary>
+        // Distinct ImportErrors linked to this batch (ImportErrorBatch rows).
         public int UniqueErrors { get; set; }
         public int Occurrences { get; set; }
 
-        /// <summary>How many of those unique errors are still Pending. Status lives on ImportError, so it is shared across files.</summary>
+        // How many of those unique errors are still Pending.
         public int PendingErrors { get; set; }
     }
 
@@ -52,18 +52,15 @@ namespace STTproject.Features.Admin.ImportErrors.DTOs
     {
         public string? Search { get; set; }
 
-        /// <summary>All Errors view: "", "pending", "ignored" or "resolved". By Import File view: the ImportBatch.BatchStatus (case-insensitive).</summary>
+        // All Errors view: "", "pending", "ignored" or "resolved".
         public string? Status { get; set; }
 
-        /// <summary>An ImportError.ErrorType value, for example "SkuNotFound". Ignored in the By Import File view.</summary>
+        // An ImportError.ErrorType value, for example "SkuNotFound".
         public string? ErrorType { get; set; }
 
         public int? SubDistributorId { get; set; }
 
-        /// <summary>
-        /// All Errors view only: keep errors last seen (ImportErrorBatch.LastSeenAt) on these Philippine-time calendar
-        /// dates, both inclusive. The Export window sets these; the list page leaves them empty.
-        /// </summary>
+        // All Errors view only: keep errors last seen.
         public DateTime? DateFrom { get; set; }
         public DateTime? DateTo { get; set; }
 

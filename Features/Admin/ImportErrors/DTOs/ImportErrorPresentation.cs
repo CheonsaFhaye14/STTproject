@@ -3,17 +3,14 @@ using System.Text.RegularExpressions;
 
 namespace STTproject.Features.Admin.ImportErrors.DTOs
 {
-    /// <summary>
-    /// Turns database values (ErrorType, FieldName, Status, ResolutionType) into the plain-language
-    /// text shown on the Import Errors pages, so admins never have to read "SkuNotFound".
-    /// </summary>
+    // Turns stored error values into the plain text shown on the Import Errors pages.
     public static class ImportErrorPresentation
     {
         public const string Pending = "pending";
         public const string Ignored = "ignored";
         public const string Resolved = "resolved";
 
-        // ImportError.ResolutionType values written by ImportErrorVerificationService. Neither may contain "auto".
+        // ImportError.ResolutionType values written by ImportErrorVerificationService.
         public const string VerifiedByReimport = "Verified by re-import";
         public const string VerifiedByRecheck = "Verified by recheck";
 
@@ -23,8 +20,7 @@ namespace STTproject.Features.Admin.ImportErrors.DTOs
             "SkuNotFound", "CustomerNotFound", "UomNotFound"
         };
 
-        // Error types whose cause can be the import template (wrong date format, wrong column). Fixed in Import Templates,
-        // not in a mapping page, so they are deliberately not in Fixable above (the list pages route Fixable types by FixRoute).
+        // Error types whose cause can be the import template (wrong date format, wrong column).
         private static readonly HashSet<string> TemplateFixable = new(StringComparer.OrdinalIgnoreCase)
         {
             "InvoiceDateInvalid", "SalesmanMissing", "CustomerNotFound", "UomNotFound", "SkuNotFound", "AmbiguousSheet", "QuantityInvalid", "NoQuantityColumnValue"
@@ -65,10 +61,10 @@ namespace STTproject.Features.Admin.ImportErrors.DTOs
             return Fields.TryGetValue(fieldName, out var f) ? f : SplitPascal(fieldName);
         }
 
-        /// <summary>True when the Fix button should be offered (the error has a maintenance page to fix it in).</summary>
+        // True when the Fix button should be offered (the error has a maintenance page to fix it in).
         public static bool CanFix(string? errorType) => !string.IsNullOrWhiteSpace(errorType) && Fixable.Contains(errorType);
 
-        /// <summary>True when the details page should offer "Fix Template" (open the import template that read the file).</summary>
+        // True when the details page should offer "Fix Template".
         public static bool UsesTemplateFix(string? errorType) => !string.IsNullOrWhiteSpace(errorType) && TemplateFixable.Contains(errorType);
 
         public static string StatusKey(string? status) => (status ?? string.Empty).Trim().ToLowerInvariant();
@@ -83,19 +79,15 @@ namespace STTproject.Features.Admin.ImportErrors.DTOs
             _ => string.IsNullOrWhiteSpace(status) ? "Unknown" : status!
         };
 
-        /// <summary>True when the ResolutionType is the one written by a corrected-file verification (VerifyAndResolveAsync).</summary>
+        // True when the ResolutionType is the one written by a corrected-file verification.
         public static bool IsVerifiedByReimport(string? resolutionType) =>
             string.Equals(resolutionType?.Trim(), VerifiedByReimport, StringComparison.OrdinalIgnoreCase);
 
-        /// <summary>True when the ResolutionType is the one written by a recheck of the original file (RecheckWithCurrentSettingsAsync).</summary>
+        // True when the ResolutionType is the one written by a recheck of the original file.
         public static bool IsVerifiedByRecheck(string? resolutionType) =>
             string.Equals(resolutionType?.Trim(), VerifiedByRecheck, StringComparison.OrdinalIgnoreCase);
 
-        /// <summary>
-        /// Second line under a Resolved status, by ResolutionType:
-        /// "Verified by re-import" (a corrected file was uploaded), "Verified by recheck" (the original file was rechecked after a
-        /// template or master data fix), a type containing "auto" (automatic), anything else (a manual resolution).
-        /// </summary>
+        // Second line under a Resolved status, by ResolutionType.
         public static string ResolutionNote(string? status, string? resolutionType, DateTime? resolvedAt)
         {
             if (StatusKey(status) != Resolved) return string.Empty;
@@ -107,10 +99,7 @@ namespace STTproject.Features.Admin.ImportErrors.DTOs
             return resolvedAt.HasValue ? $"{text} · {resolvedAt.Value:MMM d, yyyy}" : text;
         }
 
-        /// <summary>
-        /// Reads the problematic value out of ImportError.DataJson. Falls back to the error message when the
-        /// JSON has no recognizable value property. Adjust the property names to match what your importer writes.
-        /// </summary>
+        // Reads the problematic value out of ImportError.DataJson.
         public static string ExtractProblemValue(string? dataJson, string fallback)
         {
             if (!string.IsNullOrWhiteSpace(dataJson))

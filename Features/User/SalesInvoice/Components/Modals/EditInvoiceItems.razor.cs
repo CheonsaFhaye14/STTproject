@@ -86,7 +86,7 @@ public partial class EditInvoiceItems
         }
     }
 
-    // ── Pricing ──────────────────────────────────────────────────────────────
+    // Pricing
 
     private IEnumerable<ItemsUom> GetSellableUoms(InputItemModel item)
     {
@@ -142,7 +142,7 @@ public partial class EditInvoiceItems
         }
     }
 
-    // ── Field handlers ───────────────────────────────────────────────────────
+    // Field handlers
 
     private string GetItemNameOptionLabel(InputItemModel item)
     {
@@ -215,7 +215,7 @@ public partial class EditInvoiceItems
         }
     }
 
-    // ── Keyboard flow ────────────────────────────────────────────────────────
+    // Keyboard flow
 
     private async Task HandleItemNameKeyDown(KeyboardEventArgs e)
     {
@@ -368,7 +368,7 @@ public partial class EditInvoiceItems
         }
     }
 
-    // ── Save / close ─────────────────────────────────────────────────────────
+    // Save / close
 
     private async Task SaveModal()
     {
@@ -454,8 +454,7 @@ public partial class EditInvoiceItems
         };
     }
 
-    // Amounts are summed here, but the page re-prices every line after saving,
-    // so a merged line is always priced once from its total quantity.
+    // Amounts are summed here, but the page re-prices every line after saving.
     public static List<InputItemModel> MergeMatchingItems(IEnumerable<InputItemModel> source)
     {
         return source

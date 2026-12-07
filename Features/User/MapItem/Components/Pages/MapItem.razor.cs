@@ -8,7 +8,6 @@ using STTproject.Features.User.MapItem.Services;
 using STTproject.Features.User.MapItem.Validators;
 using STTproject.Models;
 using STTproject.Services;
-using STTproject.Services.Diagnostics;
 using STTproject.Shared.Components.Forms;
 using STTproject.Shared.Helper;
 using PricingStructure = STTproject.Features.Admin.PriceIncrease.DTOs.PricingStructure;
@@ -45,7 +44,7 @@ namespace STTproject.Features.User.MapItem.Components.Pages
         private string? modalPriceListLabel;
         private string? modalReferenceNote;
 
-        // Finds the company stock UOM among the item's units (built-in spellings + this subd's UOM synonyms). Cached per subd.
+        // Finds the company stock UOM among the item's units (built-in spellings + this subd's UOM synonyms).
         private UomNameMatcher uomMatcher = UomNameMatcher.BuiltInOnly;
         private int uomMatcherSubdId;
 
@@ -71,7 +70,7 @@ namespace STTproject.Features.User.MapItem.Components.Pages
         private string? SelectedCompanyStockUomName =>
             selectedCompanyItemId is int id ? companyItemsForDropdown.FirstOrDefault(i => i.CompanyItemId == id)?.StockUomName : null;
 
-        /// <summary>Marks the entry that is the company stock UOM (page marker only, not saved).</summary>
+        // Marks the entry that is the company stock UOM (page marker only, not saved).
         private void MarkStockEntries(UomNameMatcher matcher)
         {
             var stock = SelectedCompanyStockUomName;
@@ -113,13 +112,11 @@ namespace STTproject.Features.User.MapItem.Components.Pages
         private string modalTitle = string.Empty;
         private string modalMessage = string.Empty;
         private ConfirmActionKind pendingConfirmAction = ConfirmActionKind.None;
-        private MapSubDistributorItemRow? pendingItem;
         private string? itemActionErrorMessage;
         private string? confirmedCompanyItemSummary;
         private bool showErrorModal = false;
         private bool showDownloadTemplateModal = false;
         private bool showClearConfirmModal = false;
-        private ImportMapItemResult? lastImportResult;
         private bool shouldHydrateClientStateAfterRender = false;
         private bool hasHydratedClientState = false;
         [Parameter] public bool IsAdminMode { get; set; }
@@ -239,7 +236,7 @@ namespace STTproject.Features.User.MapItem.Components.Pages
         private List<SubDistributor> subdList = new();
         private AutoComplete<SubDistributor>? subdAutoComplete;
 
-        /// <summary>Text shown and searched in the sub distributor picker: code and full name.</summary>
+        // Text shown and searched in the sub distributor picker: code and full name.
         private static string SubdText(SubDistributor s) =>
             string.IsNullOrWhiteSpace(s.SubdCode) ? s.SubdName : $"{s.SubdCode} - {s.SubdName}";
 
@@ -259,7 +256,6 @@ namespace STTproject.Features.User.MapItem.Components.Pages
             if (mapItemInputHeader is not null) await mapItemInputHeader.FocusItemCodeAsync();
         }
         private int selectedSubdId;
-        private string locationText = "---";
         private List<string> principals = new();
         private string? selectedDropdownPrincipal;
         private string? selectedCompanyItemDisplayName;
@@ -370,7 +366,6 @@ namespace STTproject.Features.User.MapItem.Components.Pages
 
         async ValueTask IAsyncDisposable.DisposeAsync()
         {
-            visit?.Dispose();
             if (mapItemJsModule is not null)
             {
                 try
@@ -436,26 +431,9 @@ namespace STTproject.Features.User.MapItem.Components.Pages
             return Task.CompletedTask;
         }
 
-        private bool IsAnyModalOpen =>
-            showAddUomModal ||
-            showConfirmModal ||
-            showClearConfirmModal ||
-            showErrorModal ||
-            showDownloadTemplateModal ||
-            showImportMapItemModal;
-
-        [Inject] private PageMetrics Metrics { get; set; } = default!;
-
-        // Performance measurement for this page visit.
-        private PageVisit? visit;
-
-        protected override void OnInitialized() => visit = Metrics.StartVisit("MapItem");
-
         protected override async Task OnParametersSetAsync()
         {
-            using var _ = visit?.Measure("MapItem.OnParametersSet");
-            // Use semaphore to ensure only one OnParametersSetAsync execution at a time
-            // This prevents concurrent DbContext access when parameters change rapidly
+            // Only one load at a time, so the DbContext is never used concurrently.
             if (!await onParametersSetLock.WaitAsync(0))
             {
                 // Another execution is already in progress, skip this one
@@ -478,7 +456,6 @@ namespace STTproject.Features.User.MapItem.Components.Pages
             {
                 subdList = new();
                 selectedSubdId = 0;
-                locationText = "---";
                 principals = new();
                 selectedPrincipal = null;
                 selectedCompanyItemsFilterString = "All";
@@ -507,7 +484,6 @@ namespace STTproject.Features.User.MapItem.Components.Pages
             if (!subdList.Any())
             {
                 selectedSubdId = 0;
-                locationText = "---";
                 principals = new();
                 selectedPrincipal = null;
                 selectedCompanyItemsFilterString = "All";
@@ -529,7 +505,6 @@ namespace STTproject.Features.User.MapItem.Components.Pages
                 ResetItemForm();
             }
 
-            UpdateSelectedSubdLocation();
             await LoadMapTablesAsync();
 
             if (hasHydratedClientState && selectedSubdId != 0)
@@ -542,8 +517,6 @@ namespace STTproject.Features.User.MapItem.Components.Pages
         {
             if (firstRender)
             {
-                visit?.Mark("first interactive render");
-                using var _ = visit?.Measure("MapItem.FirstRender");
                 jsModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "/js/salesinvoice.js");
                 objRef = DotNetObjectReference.Create(this);
                 try
@@ -569,24 +542,19 @@ namespace STTproject.Features.User.MapItem.Components.Pages
             }
         }
 
-        /// <summary>
-        /// Opened from an import error as /admin/mapitem?subd=&amp;sku=&amp;uom=. Loads that subdistributor, opens the mapped item with that
-        /// SKU for editing and opens the Add UOM window with the unit entered. Runs once, after the saved draft has been restored, so the
-        /// link wins over an old draft. Anything it cannot find is reported and the page is left as far as it got.
-        /// </summary>
+        // Opened from an import error as /admin/mapitem?subd=&amp;sku=&amp;uom=.
         private async Task ApplyDeepLinkAsync()
         {
             if (deepLinkApplied || !IsAdminMode || !userContext.UserId.HasValue) return;
             deepLinkApplied = true;
 
-            // The first render happens while OnParametersSetAsync is still loading the sub distributors, so wait for it to finish.
+            // The first render happens while OnParametersSetAsync is still loading the sub distributors.
             await onParametersSetLock.WaitAsync();
             onParametersSetLock.Release();
 
             var query = System.Web.HttpUtility.ParseQueryString(new Uri(Navigation.Uri).Query);
 
-            // Opened from a company item as /admin/mapitem?companyitem=ID (optionally with &subd=): show only the
-            // sub-distributor items mapped to it. Without a subd, admin mode lists every sub-distributor's items.
+            // Opened from a company item as /admin/mapitem?companyitem=ID.
             int? linkCompanyItemId = int.TryParse(query["companyitem"], out var ciId) && ciId > 0 ? ciId : null;
 
             if (!int.TryParse(query["subd"], out var subdId) || subdId <= 0)
@@ -594,7 +562,6 @@ namespace STTproject.Features.User.MapItem.Components.Pages
                 if (linkCompanyItemId is int onlyItem)
                 {
                     selectedSubdId = 0;
-                    UpdateSelectedSubdLocation();
                     selectedPrincipal = null;
                     ResetItemForm(persistDraft: false);
                     await LoadMapTablesAsync();
@@ -614,7 +581,6 @@ namespace STTproject.Features.User.MapItem.Components.Pages
             }
 
             selectedSubdId = subdId;
-            UpdateSelectedSubdLocation();
             selectedPrincipal = null;
             ResetItemForm(persistDraft: false);
             await LoadMapTablesAsync();
@@ -625,7 +591,7 @@ namespace STTproject.Features.User.MapItem.Components.Pages
                 return;
             }
 
-            // Item not found: nothing is mapped yet, so put the code and name from the file into the header and let the admin pick the company item.
+            // Item not found: nothing is mapped yet.
             var newSku = query["newsku"]?.Trim();
             var newName = query["newname"]?.Trim();
             if (!string.IsNullOrWhiteSpace(newSku) || !string.IsNullOrWhiteSpace(newName))
@@ -639,9 +605,7 @@ namespace STTproject.Features.User.MapItem.Components.Pages
 
             if (string.IsNullOrWhiteSpace(sku) && string.IsNullOrWhiteSpace(skuName)) return;
 
-            // LoadMapTablesAsync above already loaded this sub distributor's items. Find the one the file meant by its
-            // sub item code AND item name. If the name differs slightly, fall back to the code alone, then the name alone,
-            // but only when that picks exactly one item. It never guesses between several.
+            // LoadMapTablesAsync above already loaded this sub distributor's items.
             static string Norm(string? v) => string.Join(' ', (v ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
             var wantCode = Norm(sku);
             var wantName = Norm(skuName);
@@ -675,7 +639,7 @@ namespace STTproject.Features.User.MapItem.Components.Pages
             StateHasChanged();
         }
 
-        /// <summary>Filters the sub-distributor items to one company item, the same as clicking its row in the company items table.</summary>
+        // Filters the sub-distributor items to one company item, the same as clicking its row in the company items table.
         private void ApplyCompanyItemLinkFilter(int companyItemId)
         {
             var row = companyItemsAll.FirstOrDefault(c => c.CompanyItemId == companyItemId);
@@ -711,7 +675,6 @@ namespace STTproject.Features.User.MapItem.Components.Pages
 
             if (selectedSubdId != 0)
             {
-                UpdateSelectedSubdLocation();
                 await LoadMapTablesAsync();
                 await RestoreDraftStateOnlyAsync();
             }
@@ -806,23 +769,8 @@ namespace STTproject.Features.User.MapItem.Components.Pages
             }
         }
 
-        private async Task HandleDownloadErrorReport(List<ImportMapItemRowResult> filteredRows)
-        {
-            if (lastImportResult == null || filteredRows.Count == 0) return;
-
-            var bytes = downloadTemplateService.GenerateErrorReportExcel(lastImportResult, filteredRows);
-            var fileName = $"MapItem-Import-Errors-{DateTime.Now:yyyyMMdd-HHmmss}.xlsx";
-
-            await JS.InvokeVoidAsync(
-                "downloadFileFromBytes",
-                fileName,
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                Convert.ToBase64String(bytes));
-        }
-
         private async Task OnSubdChangedAsync()
         {
-            UpdateSelectedSubdLocation();
             await PersistLastSelectedSubdAsync();
             selectedPrincipal = null;
             ResetItemForm(persistDraft: false);
@@ -830,14 +778,6 @@ namespace STTproject.Features.User.MapItem.Components.Pages
             await LoadMapTablesAsync();
             // Then restore the draft state for this sub-distributor
             await RestoreDraftStateOnlyAsync();
-        }
-
-        private void UpdateSelectedSubdLocation()
-        {
-            var selected = subdList.FirstOrDefault(s => s.SubDistributorId == selectedSubdId);
-            locationText = selected == null
-                ? "---"
-                : FormatHelper.FormatLocation(selected.CityMunicipality ?? "N/A", selected.Province ?? "N/A");
         }
 
         private async Task LoadMapTablesAsync()
@@ -854,10 +794,7 @@ namespace STTproject.Features.User.MapItem.Components.Pages
             }
         }
 
-        /// <summary>
-        /// Internal method that performs the database load without lock acquisition.
-        /// Only call this when you already hold the mapTablesLoadLock.
-        /// </summary>
+        // Internal method that performs the database load without lock acquisition.
         private async Task _LoadMapTablesAsyncInternal()
         {
             if (!userContext.UserId.HasValue)
@@ -1175,8 +1112,7 @@ namespace STTproject.Features.User.MapItem.Components.Pages
 
                         if (string.IsNullOrWhiteSpace(addDraftJson) && !uomEntries.Any())
                         {
-                            // Conversions are relative to the company stock UOM, so a new item starts with that unit at 1
-                            // (a convenience: the item can drop it, the stock UOM is always 1 with or without a row).
+                            // Conversions are relative to the company stock UOM.
                             var startName = string.IsNullOrWhiteSpace(selectedItem.StockUomName)
                                 ? BaseUomName
                                 : selectedItem.StockUomName.Trim();
@@ -1260,7 +1196,7 @@ namespace STTproject.Features.User.MapItem.Components.Pages
                 return;
             }
 
-            // The company stock UOM needn't be one of the units (it is always 1); every priced unit needs a conversion.
+            // The company stock UOM needn't be one of the units.
             var conversionMissing = SelectedCompanyItemRequiresStockUom
                 && uomEntries.Any(x => x.Value.IsActive && x.Value.Conversion is not > 0);
 
@@ -1298,9 +1234,6 @@ namespace STTproject.Features.User.MapItem.Components.Pages
                 {
                     return;
                 }
-
-                var units = string.Join(", ", uomEntries.Select(p => $"{p.Key} ({p.Value.Conversion})"));
-                Console.WriteLine($"{(IsEditingItem ? "Updated" : "Added")}: CompanyItemId={selectedCompanyItemId}, Principal={selectedDropdownPrincipal}, SKU={itemCode}, ItemName={itemName}, Units={units}");
 
                 var item = new SubdItem
                 {
@@ -1459,19 +1392,16 @@ namespace STTproject.Features.User.MapItem.Components.Pages
             await PersistDraftAsync();
         }
 
-        // ── Retiring an item / unit that saved invoices use ──────────────
+        // Retiring an item / unit that saved invoices use
 
         private int? retireItemId;
         private MapSubDistributorItemRow? retireItemRow;
         private string? retireDoneMessage;
         private List<MapSubDistributorItemRow> inactiveSubDistributorItems = new();
-        /// <summary>What the item table shows: the filtered active items, then (when shown) the inactive ones.</summary>
+        // What the item table shows: the filtered active items, then (when shown) the inactive ones.
         private List<MapSubDistributorItemRow> tableSubdItems = new();
 
-        /// <summary>
-        /// Runs the moves queued on units (their lines go to a unit that was new until this save), each all or nothing.
-        /// A move that can't run leaves its unit as it was and says why.
-        /// </summary>
+        // Runs the moves queued on units.
         private async Task<(List<string> Done, List<string> Errors)> RunPendingUomMovesAsync(
             int subdItemId, Dictionary<string, UomEntry> entries)
         {
@@ -1502,7 +1432,7 @@ namespace STTproject.Features.User.MapItem.Components.Pages
             await LoadMapTablesAsync();
         }
 
-        /// <summary>A unit's invoice lines were moved and the unit deleted from the UOM window: forget it here too.</summary>
+        // A unit's invoice lines were moved and the unit deleted from the UOM window: forget it here too.
         private async Task HandleUomRetiredAsync(string uomName)
         {
             uomEntries.Remove(uomName);
@@ -1524,10 +1454,7 @@ namespace STTproject.Features.User.MapItem.Components.Pages
             await LoadMapTablesAsync();
         }
 
-        /// <summary>
-        /// Opens the delete pop-up: a plain confirm when no invoice uses the item, otherwise move its lines to another
-        /// item (then delete) or deactivate it.
-        /// </summary>
+        // Opens the delete pop-up: a plain confirm.
         private Task DeleteItemAsync(MapSubDistributorItemRow item)
         {
             retireItemRow = item;
@@ -1588,7 +1515,6 @@ namespace STTproject.Features.User.MapItem.Components.Pages
         private void CancelConfirmation()
         {
             showConfirmModal = false;
-            pendingItem = null;
             pendingConfirmAction = ConfirmActionKind.None;
             modalTitle = string.Empty;
             modalMessage = string.Empty;
@@ -1658,7 +1584,6 @@ namespace STTproject.Features.User.MapItem.Components.Pages
             }
 
             selectedCompanyItemsFilter = restoredFilter;
-            UpdateSelectedSubdLocation();
 
             if (!selectedCompanyItemsPPGString.Equals("All", StringComparison.OrdinalIgnoreCase) &&
                 !CompanyItemPPG.Contains(selectedCompanyItemsPPGString, StringComparer.OrdinalIgnoreCase))

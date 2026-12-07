@@ -278,10 +278,10 @@
     [Parameter] public EventCallback OnLoaded { get; set; }
     [Parameter] public EventCallback<int> OnCountChanged { get; set; }
 
-    /// <summary>Row click or Details. Argument = ImportErrorId.</summary>
+    // Row click or Details.
     [Parameter] public EventCallback<int> OnViewDetails { get; set; }
 
-    /// <summary>View Errors button in the By Import File view. Argument = ImportBatchId.</summary>
+    // View Errors button in the By Import File view.
     [Parameter] public EventCallback<int> OnViewFile { get; set; }
 
     private record FilterOption(string Value, string Text);
@@ -295,7 +295,7 @@
     private List<FilterOption> ErrorTypesOptions =>
         AllErrorTypes.Select(t => new FilterOption(t, ImportErrorPresentation.Title(t))).ToList();
 
-    // Each view has its own status list, so each keeps its own selection. SelectedStatus is the one for the view on screen.
+    // Each view has its own status list, so each keeps its own selection.
     private string statusErrors = "";
     private string statusFiles = "";
     private string SelectedStatus
@@ -377,8 +377,7 @@
         }
     }
 
-    // ---- Filter draft: the filters are kept in the browser, so coming back from a details page shows the same list. ----
-    // "Clear all filters" removes it. Sort and page are not kept.
+    // Filter draft: the filters are kept in the browser.
     private sealed class FilterDraft
     {
         public string? Search { get; set; }
@@ -395,7 +394,7 @@
     {
         if (!firstRender) return;
 
-        await lookupsReady.Task; // the saved Problem and Subdistributor are only valid once their lists are known
+        await lookupsReady.Task;  // the saved Problem and Subdistributor are only valid once their lists are known
         await RestoreDraftAsync();
         await LoadPageAsync();
     }
@@ -486,7 +485,7 @@ string.IsNullOrEmpty(statusFiles)
         PageSize = pageSize
     };
 
-    /// <summary>The filters currently applied, so the Export modal can export the same results.</summary>
+    // The filters currently applied, so the Export modal can export the same results.
     public ImportErrorFilter GetCurrentFilter() => BuildFilter();
 
     public async Task LoadPageAsync()

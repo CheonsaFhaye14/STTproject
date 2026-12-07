@@ -1,9 +1,6 @@
 namespace STTproject.Features.Admin.ImportErrors.DTOs
 {
-    /// <summary>
-    /// Plain-language "what happened / why / what to do" text for the details page, plus the Fix button's label and route.
-    /// Keeps wording out of the Razor file. Unknown types fall back to the stored error message.
-    /// </summary>
+    // "What happened / why / what to do" text and the Fix button for the details page.
     public static class ImportErrorGuidance
     {
         public sealed record Text(string What, string Why, string Todo);
@@ -55,10 +52,10 @@ namespace STTproject.Features.Admin.ImportErrors.DTOs
                 "The file may be damaged, password protected or not a real .xlsx file.", "Open and re-save the file in Excel, then upload it again."),
         };
 
-        /// <summary>True when the type has written guidance. Its Why and Todo already explain the problem, so the page leaves out What.</summary>
+        // True when the type has written guidance.
         public static bool IsKnown(string? errorType) => errorType != null && Map.ContainsKey(errorType);
 
-        /// <summary>Falls back to the stored message when the type has no written guidance.</summary>
+        // Falls back to the stored message when the type has no written guidance.
         public static Text For(string? errorType, string message) =>
             errorType != null && Map.TryGetValue(errorType, out var t)
                 ? t
@@ -74,7 +71,7 @@ namespace STTproject.Features.Admin.ImportErrors.DTOs
             ["UomNotFound"] = ("Fix UOM Mapping", "/admin/mapitem"),
         };
 
-        // ---- Fix choices: the ways an administrator can fix an error. One choice goes straight there; several are offered in a window. ----
+        // Fix choices: the ways an administrator can fix an error.
 
         public sealed record FixChoice(string Key, string Label, string Description);
 
@@ -103,7 +100,7 @@ namespace STTproject.Features.Admin.ImportErrors.DTOs
                     ? "Open Map Item, Add or correct its unit of measure."
                     : "Open Map Item and correct the item mapping.";
 
-        /// <summary>The subdistributor of an AmbiguousSheet error may be the wrong one, so a re-import must not preselect it.</summary>
+        // The subdistributor of an AmbiguousSheet error may be the wrong one.
         public static bool IsAmbiguousSheet(string? errorType) => string.Equals(errorType, "AmbiguousSheet", StringComparison.OrdinalIgnoreCase);
 
         public static IReadOnlyList<FixChoice> FixChoices(string? errorType)
@@ -122,7 +119,7 @@ namespace STTproject.Features.Admin.ImportErrors.DTOs
             return list;
         }
 
-        /// <summary>Short name of the way an error was fixed, for the resolved banner ("Fixed via ..."). Null for an unknown choice.</summary>
+        // Short name of the way an error was fixed, for the resolved banner ("Fixed via ...").
         public static string? FixChoiceName(string? errorType, string? choice)
         {
             if (string.Equals(choice, ChoiceReimport, StringComparison.OrdinalIgnoreCase))
@@ -143,11 +140,7 @@ namespace STTproject.Features.Admin.ImportErrors.DTOs
             ImportErrorPresentation.UsesTemplateFix(errorType) ? "Fix Template"
             : errorType != null && Fix.TryGetValue(errorType, out var f) ? f.Label : "Fix";
 
-        /// <summary>
-        /// Map Item opened on the item that has the unit problem: ?subd= loads the subdistributor, ?sku= and ?name= find that mapped item (both are used) and open it for editing,
-        /// ?uom= opens the Add UOM window with that unit already entered. Blank facts ("—") are left out.
-        /// </summary>
-        /// <summary>Map Item opened to add a new mapping: ?newsku= and ?newname= fill the SKU Code and Item Name boxes of its header. Blank values are left out.</summary>
+        // Map Item opened on the item that has the unit problem.
         public static string ItemMappingRoute(int? subDistributorId, string? itemCode, string? itemName)
         {
             static string? Clean(string? v) => string.IsNullOrWhiteSpace(v) || v.Trim() == "—" ? null : v.Trim();

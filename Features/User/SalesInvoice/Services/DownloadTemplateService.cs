@@ -47,9 +47,7 @@ namespace STTproject.Features.User.SalesInvoice.Services
                 }
                 var orderTypeSourceRange = orderTypeSheet.Range(1, 1, orderTypes.Length, 1);
 
-                // ── Headers (9 columns) ──
-                // A InvoiceCode | B InvoiceDate | C Customer picker | D OrderType
-                // E Item picker | F UOM | G Quantity | H Amount (auto) | I SalesManName
+                // Header columns A-H: InvoiceCode, InvoiceDate, Customer, OrderType, Item, UOM, Quantity, Amount.
                 worksheet.Cell(1, 1).Value = "InvoiceCode";
                 worksheet.Cell(1, 2).Value = "InvoiceDate";
                 worksheet.Cell(1, 3).Value = "Customer (Code or Name)";
@@ -70,7 +68,7 @@ namespace STTproject.Features.User.SalesInvoice.Services
                 const int maxRow = 1048576;
                 const int formulaFillRows = 2000;
 
-                // ── InvoiceDate validation (B) ──
+                // InvoiceDate validation (B)
                 var dateRange = worksheet.Range($"B2:B{maxRow}");
                 dateRange.Style.DateFormat.Format = "dd/MM/yyyy";
                 var dateValidation = dateRange.CreateDataValidation();
@@ -83,7 +81,7 @@ namespace STTproject.Features.User.SalesInvoice.Services
                 dateValidation.ErrorTitle = "Invalid Date";
                 dateValidation.ErrorMessage = "Please enter a valid date.";
 
-                // ── Customer picker dropdown (C) — "Code - Name" list ──
+                // Customer picker dropdown (C) — "Code - Name" list
                 if (customerTable != null)
                 {
                     var customerValidation = worksheet.Range($"C2:C{maxRow}").CreateDataValidation();
@@ -99,7 +97,7 @@ namespace STTproject.Features.User.SalesInvoice.Services
                     customerValidation.ErrorMessage = "Please select a valid customer from the dropdown.";
                 }
 
-                // ── OrderType dropdown (D) ──
+                // OrderType dropdown (D)
                 var orderTypeRange = worksheet.Range($"D2:D{maxRow}").CreateDataValidation();
                 orderTypeRange.List(orderTypeSourceRange);
                 orderTypeRange.InCellDropdown = true;
@@ -112,7 +110,7 @@ namespace STTproject.Features.User.SalesInvoice.Services
                 orderTypeRange.ErrorTitle = "Invalid Order Type";
                 orderTypeRange.ErrorMessage = "Please select either Invoice or Credit";
 
-                // ── Item picker dropdown (E) — "SkuCode - ItemName" list ──
+                // Item picker dropdown (E) — "SkuCode - ItemName" list
                 if (skuTable != null)
                 {
                     var skuValidation = worksheet.Range($"E2:E{maxRow}").CreateDataValidation();
@@ -128,11 +126,7 @@ namespace STTproject.Features.User.SalesInvoice.Services
                     skuValidation.ErrorMessage = "Please select a valid item from the dropdown.";
                 }
 
-                // ── UOM dropdown (F) — cascades off the item picker in column E ──
-                // MATCH against SkuList!C:C (the picker-label column), NOT A:A — E holds the
-                // combined "Code - Name" string, which only exists in column C of SkuList.
-                // Row position still lines up with the SKU_<n> named ranges since C and A
-                // share the same row numbering.
+                // UOM dropdown (F) — cascades off the item picker in column E MATCH against SkuList!C:C.
                 if (uomListRange != null && skuTable != null)
                 {
                     var uomValidation = worksheet.Range($"F2:F{maxRow}").CreateDataValidation();
@@ -163,7 +157,7 @@ namespace STTproject.Features.User.SalesInvoice.Services
                     uomValidation.ErrorMessage = "Please select a valid UOM from the dropdown.";
                 }
 
-                // ── Quantity validation (G) ──
+                // Quantity validation (G)
                 var qtyValidation = worksheet.Range($"G2:G{maxRow}").CreateDataValidation();
                 qtyValidation.WholeNumber.GreaterThan(0);
                 qtyValidation.IgnoreBlanks = true;
@@ -334,11 +328,9 @@ namespace STTproject.Features.User.SalesInvoice.Services
             }
         }
 
-        // ── Import reports (errors, warnings) ───────────────────────────────────
-        // Both reports repeat every original column of the affected row, then add their own columns at the end.
-        // A multi-sheet file gets one output sheet per source worksheet, so each keeps its own columns.
+        // Import reports (errors, warnings) repeat every original column of the row.
 
-        /// <summary>One line per source row; that row's errors are joined.</summary>
+        // One line per source row; that row's errors are joined.
         public byte[] GenerateErrorReportExcel(
             ImportSalesInvoiceResult result,
             IEnumerable<ErrorReportEntry>? entries = null)
@@ -363,11 +355,7 @@ namespace STTproject.Features.User.SalesInvoice.Services
                 "Errors", "#A32D2D", accentCol: 1);
         }
 
-        /// <summary>
-        /// The warning report is also a fix file: one line per source row of every affected invoice (so it re-imports as whole
-        /// invoices, nothing duplicated), the original columns untouched, then the "Fix - ..." columns. The yellow pick cells are
-        /// dropdowns fed from a hidden sheet; re-importing the file applies the picks as confirmed decisions.
-        /// </summary>
+        // The warning report is also a fix file.
         public byte[] GenerateWarningReportExcel(
             ImportSalesInvoiceResult result,
             IEnumerable<WarningReportEntry> entries)
@@ -432,7 +420,7 @@ namespace STTproject.Features.User.SalesInvoice.Services
                     WarningFixFile.StatusHeader, WarningFixFile.SourceRowHeader
                 },
                 "Warnings", "#6B5410", accentCol: 0,
-                // Re-imported as the original file: a template may pick its sheet by name, so keep the source sheet's name.
+                // Re-imported as the original file.
                 useSourceSheetName: true,
                 decorateRow: (sheet, excelRow, firstExtraCol, line) =>
                 {
@@ -524,8 +512,7 @@ namespace STTproject.Features.User.SalesInvoice.Services
             var hasRaw = source is { RawHeaders.Count: > 0 };
             var headers = hasRaw ? source!.RawHeaders : result.OriginalHeaders;
 
-            // A file that is itself a re-imported report already has "Fix - ..." columns. Drop them, so the new ones
-            // aren't added twice. They always sit after the original columns, so the original order is kept.
+            // A file that is itself a re-imported report already has "Fix - ..." columns.
             var keep = Enumerable.Range(0, headers.Count).Where(i => !WarningFixFile.IsFixHeader(headers[i])).ToList();
             var firstExtraCol = keep.Count + 1;
 
@@ -588,7 +575,7 @@ namespace STTproject.Features.User.SalesInvoice.Services
             decorateSheet?.Invoke(sheet, firstExtraCol);
         }
 
-        // Excel sheet names: at most 31 characters, none of [ ] : * ? / \, and unique ignoring case.
+        // Excel sheet names: at most 31 characters, none of [ ] : * ?
         private static string UniqueSheetName(string wanted, HashSet<string> used)
         {
             var forbidden = new[] { '[', ']', ':', '*', '?', '/', '\\' };

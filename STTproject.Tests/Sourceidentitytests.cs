@@ -6,8 +6,7 @@ using Xunit;
 
 namespace STTproject.Tests.SalesInvoice;
 
-// Step 3: where a row came from. Row numbers alone collide across sheets, so every issue, error row, item and
-// report line carries the worksheet's position in the original workbook as well.
+// Step 3: where a row came from.
 public class SourceIdentityTests
 {
     private static SourceRowKey K(int sheet, int row) => new(sheet, row);
@@ -27,7 +26,7 @@ public class SourceIdentityTests
         return r;
     }
 
-    // ── Display helper ───────────────────────────────────────────────────
+    // Display helper
 
     [Fact]
     public void A_single_sheet_file_keeps_the_plain_row_wording()
@@ -65,7 +64,7 @@ public class SourceIdentityTests
         Assert.True(default(SourceRowKey).IsFileLevel);
     }
 
-    // ── Issues ───────────────────────────────────────────────────────────
+    // Issues
 
     [Fact]
     public void An_error_added_with_a_source_keeps_its_sheet()
@@ -101,7 +100,7 @@ public class SourceIdentityTests
         Assert.Single(r.Issues.Select(i => i.RowNumber).Distinct());
     }
 
-    // ── Aggregated items keep every source ───────────────────────────────
+    // Aggregated items keep every source
 
     private static (InputItemModel Item, bool IsFreeItem) Raw(int sheet, int row, int qty, bool free = false) =>
         (new InputItemModel
@@ -141,7 +140,7 @@ public class SourceIdentityTests
         Assert.Equal(new[] { K(1, 8), K(3, 2) }, item.SourceRows); // ordered by sheet, then row
     }
 
-    // ── Error report ─────────────────────────────────────────────────────
+    // Error report
 
     private static XLWorkbook Report(ImportSalesInvoiceResult result, params ErrorReportEntry[] entries)
     {

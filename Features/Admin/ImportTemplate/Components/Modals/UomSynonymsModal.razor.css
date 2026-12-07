@@ -1,4 +1,4 @@
-/* Scoped to UomSynonymsModal. Colours follow the import template pages (.it-form tokens). */
+/* Scoped to UomSynonymsModal. */
 
 .us-body,
 .us-foot {
@@ -15,15 +15,14 @@
     --us-red-bg: #f6d7da;
     --us-green: #2F7D4F;
 
-    /* What's left of the screen after the modal's header, footer and padding. Content shorter than this
-       needs no scroll at all; only a long rail or a long list scrolls, each on its own. */
+    /* What's left of the screen after the modal's header, footer and padding. */
     --us-fit: calc(94vh - 240px);
 
     font-size: 13px;
     color: var(--us-ink);
 }
 
-/* ── Inputs inside the shared Input / AutoComplete (same look as the template edit page) ── */
+/* Inputs inside the shared Input / AutoComplete (same look as the template edit page) */
 .us-body ::deep input:not([type="checkbox"]),
 .us-foot ::deep input:not([type="checkbox"]) {
     width: 100%;
@@ -49,7 +48,7 @@
     border-radius: 8px;
 }
 
-/* ── Layout: rail | main ── */
+/* Layout: rail | main */
 .us-body {
     display: grid;
     grid-template-columns: 230px minmax(0, 1fr);
@@ -58,8 +57,7 @@
     min-height: 320px;
 }
 
-/* Each side is a full-height column. Only the boxes' insides scroll, and only when they're full.
-   The rail's search sits outside its scrolling part, so its dropdown is never clipped. */
+/* Each side is a full-height column. */
 .us-main {
     display: flex;
     flex-direction: column;
@@ -73,7 +71,7 @@
     overflow-y: auto;
 }
 
-/* ── Rail ── */
+/* Rail */
 .us-rail {
     position: relative;
     display: flex;
@@ -189,7 +187,7 @@
     text-overflow: ellipsis;
 }
 
-/* ── Main ── */
+/* Main */
 .us-hint, .us-muted {
     font-size: 12px;
     color: var(--us-muted);
@@ -219,7 +217,7 @@
     border-radius: 10px;
 }
 
-/* ── Rows: name · spellings · (from) · on · delete ── */
+/* Rows: name · spellings · (from) · on · delete */
 .us-list {
     flex: 1;
     min-height: 0;
@@ -300,7 +298,7 @@
     background: #e7efe0;
 }
 
-/* ── Spelling chips ── */
+/* Spelling chips */
 .us-chips {
     display: flex;
     flex-wrap: wrap;
@@ -441,7 +439,7 @@
     border-radius: 8px;
 }
 
-/* ── Switch (same look as the template page's option switches) ── */
+/* Switch (same look as the template page's option switches) */
 .us-switch {
     display: inline-flex;
     align-items: center;
@@ -485,7 +483,7 @@
     outline-offset: 2px;
 }
 
-/* ── Footer: Try it on the left, buttons on the right ── */
+/* Footer: Try it on the left, buttons on the right */
 .us-foot {
     display: flex;
     align-items: center;
@@ -518,7 +516,7 @@
     margin-left: auto;
 }
 
-/* ── Small screens: rail on top, everything flows ── */
+/* Small screens: rail on top, everything flows */
 @media (max-width: 760px) {
     .us-body { grid-template-columns: 1fr; height: auto; }
     .us-list { overflow: visible; }

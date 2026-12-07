@@ -111,11 +111,11 @@
                     </div>
                 }
 
-                @* ---------- summary ---------- *@
+                @* summary *@
                 <p class="ied-summary">@SummaryText()</p>
 
                 <div class="ied-two">
-                    @* ---------- what's wrong ---------- *@
+                    @* what's wrong *@
                     <section class="ied-card ied-sec">
                         <h3>What's wrong</h3>
                         <div class="ied-body">
@@ -162,7 +162,7 @@
                         </div>
                     </section>
 
-                    @* ---------- import history ---------- *@
+                    @* import history *@
                     <section class="ied-card ied-sec">
                         <div class="ied-sh">
                             <h3>Import history</h3>
@@ -213,7 +213,7 @@
                     </section>
                 </div>
 
-                @* ---------- ambiguous sheet: the sheets the file really has ---------- *@
+                @* ambiguous sheet: the sheets the file really has *@
                 @if (IsAmbiguousSheet)
                 {
                     <section class="ied-card ied-sec ied-rows">
@@ -315,7 +315,7 @@
                 }
                 else
                 {
-                    @* ---------- rows to fix ---------- *@
+                    @* rows to fix *@
                     <section class="ied-card ied-sec ied-rows">
                         <div class="ied-sh">
                             <h3>Rows to fix</h3>
@@ -423,7 +423,7 @@
                         </section>
                     }
 
-                    @* ---------- technical details ---------- *@
+                    @* technical details *@
                     <section class="ied-card ied-sec ied-tech">
                         <button type="button" class="ied-techhead" @onclick="ToggleTech"
                                 aria-expanded="@(showTech ? "true" : "false")">
@@ -617,14 +617,14 @@
     private bool showFix;
     private bool verifying;
 
-    // ---- Fix UOM synonyms (Unit of measure not mapped) ----
+    // Fix UOM synonyms (Unit of measure not mapped)
     private const string ChoiceSynonyms = "UomSynonyms";
     private bool showSynonyms;
     private bool synonymsSaved;
 
     private bool OffersSynonyms => string.Equals(error?.ErrorType, "UomNotFound", StringComparison.OrdinalIgnoreCase);
 
-    // The unit as the file had it, so the modal's Try it shows straight away whether a synonym now covers it.
+    // The unit as the file had it.
     private string? UploadedUom =>
         error?.Facts.FirstOrDefault(f => string.Equals(f.Label, "Uploaded UOM", StringComparison.OrdinalIgnoreCase))?.Value
         ?? error?.Value;
@@ -632,7 +632,7 @@
     private RenderFragment SynonymsChoice => FixRow(ChoiceSynonyms, "Fix UOM synonyms",
         "The file's unit is just another spelling of one the item already has (for example CS for Case). Add it as a synonym.");
 
-    // One row of the Fix window: icon, label, short description and a chevron. The whole row is clickable.
+    // One row of the Fix window: icon, label, short description and a chevron.
     private RenderFragment FixRow(string key, string label, string? description) =>
         @<button type="button" class="ied-act" disabled="@busy" @onclick="() => ChooseFixAsync(key)">
             <span class="ied-act-icon" aria-hidden="true"><i class="@FixIcon(key)"></i></span>
@@ -676,14 +676,14 @@ ImportErrorVerificationService.MaxRecheckBatches;
     private string? message;
     private bool messageIsError;
 
-    // ---- Ambiguous sheet: show what the uploaded file really contains ----
+    // Ambiguous sheet: show what the uploaded file really contains
     private ImportSheetPreviewDto? sheetPreview;
     private int selectedSheet;
     private int ActiveSheet => sheetPreview is null || sheetPreview.Sheets.Count == 0 ? 0 : Math.Min(selectedSheet,
 sheetPreview.Sheets.Count - 1);
     private bool IsAmbiguousSheet => ImportErrorGuidance.IsAmbiguousSheet(error?.ErrorType);
 
-    // The error message names the sheet: Sheet "Sheet 1" fits "Summary", ... equally well
+    // The error message names the sheet: Sheet "Sheet 1" fits "Summary", ...
     private string? AmbiguousSheetName
     {
         get
@@ -761,7 +761,7 @@ sheetPreview.Sheets.Count - 1);
     private void Back() => Nav.NavigateTo("/admin/import-errors");
     private void OpenError(int importErrorId) => Nav.NavigateTo($"/admin/import-errors/{importErrorId}");
     private void OpenFile(int importBatchId) => Nav.NavigateTo($"/admin/import-errors/files/{importBatchId}");
-    // One way to fix it: go straight there. Several: let the admin choose.
+    // One way to fix it: go straight there.
     private async Task Fix()
     {
         var choices = ImportErrorGuidance.FixChoices(error?.ErrorType);
@@ -775,13 +775,13 @@ sheetPreview.Sheets.Count - 1);
     {
         showFix = false;
 
-        // Remember the way chosen so the resolved banner can say how the error was fixed. Best effort, never blocks the fix.
+        // Remember the way chosen so the resolved banner can say how the error was fixed.
         try { await DetailsData.RecordFixChoiceAsync(ImportErrorId, key); } catch { }
 
         switch (key)
         {
             case ImportErrorGuidance.ChoiceReimport:
-                // A wrong subdistributor is a likely cause of "Ambiguous sheet", so the import window opens without one selected.
+                // A wrong subdistributor is a likely cause of "Ambiguous sheet".
                 Nav.NavigateTo(ImportErrorGuidance.ReimportRoute(ImportErrorGuidance.IsAmbiguousSheet(error?.ErrorType) ? null :
 error?.SubDistributorId));
                 break;
@@ -833,7 +833,6 @@ error?.Value : null);
             }
 
             // Same subdistributor and import type in every batch: one template applies, so no choice is needed.
-            // Different contexts: never guess. The admin picks the batch whose template they want to fix.
             var sameContext = contexts
                 .Select(x => (x.SubDistributorId, (x.ImportType ?? string.Empty).Trim().ToLowerInvariant()))
                 .Distinct().Count() == 1;
@@ -881,7 +880,7 @@ error?.Value : null);
     {
         showPick = false;
         var focus = Uri.EscapeDataString(string.IsNullOrWhiteSpace(error?.FieldName) ? "InvoiceDate" : error!.FieldName!);
-        // The Excel sheets that still have rows to fix, so the template page can point at the tab that reads them.
+        // The Excel sheets that still have rows to fix.
         var sheetNames = error is null ? string.Empty : string.Join("|", error.LogicalRows
             .Where(r => r.IsReportedRow && NowFixedValue(r) is null && !string.IsNullOrWhiteSpace(r.Sheet))
             .Select(r => r.Sheet!).Distinct());
@@ -894,7 +893,7 @@ error?.Value : null);
     private void OnSearch(ChangeEventArgs e) { search = e.Value?.ToString() ?? string.Empty; }
     private void OnAllColumns(ChangeEventArgs e) { allColumns = e.Value is true; }
 
-    // One upload attempt in the import history. Used for a lone attempt and for each attempt inside an expanded group.
+    // One upload attempt in the import history.
     private RenderFragment BatchItem(ImportErrorBatchDetailDto b, bool nested) =>
         @<li class="@(nested ? "ied-nested" : null)">
             <i class="ied-dot"></i>
@@ -991,10 +990,7 @@ error?.Value : null);
         return allColumns && r.Data != null && r.Data.Any(kv => Has(kv.Value));
     }
 
-    // Row-level proof that a reported row is fixed, from the newest evidence Entriel holds for it:
-    // - a recheck that read a real value for the error's field with the current template (the value is the proof), or
-    // - the newest upload that kept this row did not report it and holds a real value for the field.
-    // A row no later upload or recheck mentions is not treated as fixed.
+    // Row-level proof that a reported row is fixed, from the newest evidence Entriel holds for it.
     private static string? NowFixedValue(ImportErrorLogicalRowDto r)
     {
         if (r.HasCheckedValue && !string.IsNullOrWhiteSpace(r.CheckedValue)) return r.CheckedValue.Trim();

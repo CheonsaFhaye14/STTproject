@@ -7,7 +7,7 @@
     <div class="modal-overlay import-company-items-overlay" id="import-company-items-overlay">
         <div class="modal-box">
 
-            @* ── Modal header ── *@
+            @* Modal header *@
             <div class="modal-header-ent">
                 <div class="mh-left">
                     <div class="mh-icon">
@@ -28,7 +28,7 @@
                 </button>
             </div>
 
-            @* ── Modal body ── *@
+            @* Modal body *@
             <div class="modal-body-ent">
                 @if (ImportResult == null)
                 {
@@ -109,10 +109,10 @@
                         }
                     }
 
-                    @* ── Sticky header controls (stay in place while cards scroll) ── *@
+                    @* Sticky header controls (stay in place while cards scroll) *@
                     <div class="sticky-controls">
 
-                        @* ── Summary stat bar: 5 cards ── *@
+                        @* Summary stat bar: 5 cards *@
                         <div class="stat-bar">
                             <div class="sc">
                                 <div class="sc-label">Total rows</div>
@@ -138,7 +138,7 @@
 
                         @if (cards.Count > 0)
                         {
-                            @* ── Tabs ── *@
+                            @* Tabs *@
                             <div class="tabs">
                                 @if (hasSuccessCards)
                                 {
@@ -166,7 +166,7 @@
                                 }
                             </div>
 
-                            @* ── Search + tab filter + sort (one row) ── *@
+                            @* Search + tab filter + sort (one row) *@
                             <div class="search-sort-bar">
                                 <div class="search-input-wrap">
                                     <i class="ti ti-search" aria-hidden="true"></i>
@@ -211,7 +211,7 @@
                                 </select>
                             </div>
 
-                            @* ── Select all (Valid tab → valid only, Warnings tab → warnings only) ── *@
+                            @* Select all (Valid tab → valid only, Warnings tab → warnings only) *@
                             @if (groupFilter != GroupFilter.ErrorOnly)
                             {
                                 <div class="rp-panel">
@@ -226,7 +226,7 @@
                         }
                     </div>
 
-                    @* ── Global file-level failure ── *@
+                    @* Global file-level failure *@
                     @if (globalIssues.Any())
                     {
                         <div class="global-alert">
@@ -250,7 +250,7 @@
                         <p class="hint-text">Fix the issues in your file and re-upload to continue.</p>
                     }
 
-                    @* ── Pure success (no cards, no global issues) ── *@
+                    @* Pure success (no cards, no global issues) *@
                     @if (cards.Count == 0 && !globalIssues.Any())
                     {
                         <div class="success-banner">
@@ -264,7 +264,7 @@
                         </div>
                     }
 
-                    @* ── Cards (virtualized: only the visible ones are rendered) ── *@
+                    @* Cards (virtualized: only the visible ones are rendered) *@
                     @if (cards.Count > 0)
                     {
                         <div class="import-results">
@@ -288,7 +288,7 @@
 
                                     <div class="icard @(isWarn ? "is-warn" : card.IsUpToDate ? "is-up" : "is-ok")">
 
-                                        @* ── Header: checkbox · icon · code + name + chips · badge · chevron ── *@
+                                        @* Header: checkbox · icon · code + name + chips · badge · chevron *@
                                         <div class="ich @(isExpanded ? "open" : "")" @onclick="() => ToggleExpand(groupKey)">
                                             <div class="ich-left">
                                                 @if (card.CanSelect)
@@ -347,7 +347,7 @@
                                             </div>
                                         </div>
 
-                                        @* ── Warning strip: always visible, sits right under the header ── *@
+                                        @* Warning strip: always visible, sits right under the header *@
                                         @if (!isSaved && card.Warnings.Count > 0)
                                         {
                                             <div class="strip">
@@ -363,7 +363,7 @@
                                             </div>
                                         }
 
-                                        @* ── Expanded body: planned operations, facts, price table ── *@
+                                        @* Expanded body: planned operations, facts, price table *@
                                         @if (isExpanded && row != null)
                                         {
                                             <div class="icb">
@@ -498,7 +498,7 @@
                                                 </div>
                                             }
 
-                                            @* ── Footer: what selection means for this card ── *@
+                                            @* Footer: what selection means for this card *@
                                             <div class="ft @(CardFooterGood(card) ? "ft-ok" : "")">@CardFooterText(card)</div>
                                         </div>
                                     </Virtualize>
@@ -582,7 +582,7 @@
                         }
                     </div>
 
-                    @* ── Modal footer ── *@
+                    @* Modal footer *@
                     <div class="modal-footer-ent">
                         @if (ImportResult != null && GetSelectedCount() > 0)
                         {
@@ -645,11 +645,7 @@
         public bool CanSelect => Row != null && !HasErrors && !Group.IsSaved && Group.HasWork;
     }
 
-    // ── Caches ────────────────────────────────────────────────────────────
-    // The card list is only rebuilt when ImportResult changes (or after a commit).
-    // The filtered / searched / sorted list is only rebuilt when the tab, filters,
-    // search text or sort mode change. Keeping the same list instance also stops
-    // <Virtualize> from refreshing (and jumping) on every render.
+    // Caches: the card list is rebuilt only when ImportResult changes.
     private CompanyItemImportResult? _cachedForResult;
     private bool _cacheReady;
     private List<GroupCardViewModel>? _cachedCards;
@@ -711,8 +707,7 @@
     // Must stay identical to GroupKey in ImportCompanyItems.razor (row number of the group's first row).
     private static string GroupKey(PreparedCompanyItemGroup g) => (g.Rows.FirstOrDefault()?.RowNumber ?? 0).ToString();
 
-    // Everything a user might type into the search box: the parsed fields, every raw value
-    // from the Excel rows, and any warning / error text.
+    // Everything a user might type into the search box.
     private static string BuildSearchBlob(PreparedCompanyItemGroup g)
     {
         var parts = new List<string>();
@@ -889,8 +884,7 @@ selectedErrorFilter)).ToList()
             expandedCards.Add(key);
     }
 
-    // ── Card text ─────────────────────────────────────────────────────────
-    // Each part is rendered as one chip in the card header.
+    // Card text: each part is one chip in the card header.
     private List<string> BuildHeaderParts(GroupCardViewModel card)
     {
         var parts = new List<string>();
@@ -994,7 +988,7 @@ selectedErrorFilter)).ToList()
         return parts.Count == 0 ? "No changes were made." : string.Join(" · ", parts) + ".";
     }
 
-    // ── Selection ─────────────────────────────────────────────────────────
+    // Selection
     private void SetSelected(GroupCardViewModel card, bool isChecked)
     {
         card.Group.Selected = isChecked;
@@ -1023,7 +1017,7 @@ selectedErrorFilter)).ToList()
     private int GetSelectedCount() =>
         GetCards().Count(c => c.CanSelect && c.Group.Selected && SelectedGroupKeys.Contains(c.Key));
 
-    // ── Errors and warnings ───────────────────────────────────────────────
+    // Errors and warnings
     private string GetErrorBadgeText(GroupCardViewModel card)
     {
         int count = string.IsNullOrWhiteSpace(selectedErrorFilter)
@@ -1116,7 +1110,7 @@ selectedErrorFilter)).ToList()
     private void OnErrorFilterChanged(ChangeEventArgs e) => selectedErrorFilter = e?.Value?.ToString();
     private void OnWarningFilterChanged(ChangeEventArgs e) => selectedWarningFilter = e?.Value?.ToString();
 
-    // ── Commit ────────────────────────────────────────────────────────────
+    // Commit
     private void OpenCommitConfirmModal() => showCommitConfirmModal = true;
     private void CancelCommit() => showCommitConfirmModal = false;
 
@@ -1138,8 +1132,7 @@ selectedErrorFilter)).ToList()
 
             if (OnCommit.HasDelegate) await OnCommit.InvokeAsync();
 
-            // Anything that was not saved moves to the Errors tab with the real reason,
-            // instead of staying green with no explanation.
+            // Anything that was not saved moves to the Errors tab with the real reason.
             foreach (var g in toCommit.Where(g => !g.IsSaved))
             {
                 var first = g.Rows.FirstOrDefault();

@@ -89,9 +89,7 @@ public sealed class SalesInvoiceService : ISalesInvoiceService
             x.SalesMan == sm && x.SalesInvoiceId != currentInvoiceId, cancellationToken);
     }
 
-    // ─── Pricing ─────────────────────────────────────────────────────────────
-    // Company price on the invoice date × (UOM conversion ÷ stock conversion),
-    // the same rule as the admin pages and sp_RecalculateInvoiceAmounts.
+    // Pricing Company price on the invoice date ×.
 
     public async Task<Dictionary<int, UomPriceInfo>> GetUomPricesAsync(
         int subDistributorId, DateOnly invoiceDate, IEnumerable<int> subdItemIds, CancellationToken ct = default)
@@ -116,10 +114,7 @@ public sealed class SalesInvoiceService : ISalesInvoiceService
         return prices.TryGetValue(itemsUomId, out var p) && p.IsPriced ? p.UnitPrice : 0m;
     }
 
-    /// <summary>
-    /// Prices every line server-side (the browser's amounts are never trusted).
-    /// Returns the price list used, or an error for the first line that cannot be priced.
-    /// </summary>
+    // Prices every line server-side (the browser's amounts are never trusted).
     private static async Task<(Dictionary<int, UomPriceInfo>? Prices, string? Error)> PriceItemsAsync(
         EntrielContext context, InputInvoiceModel invoice, List<InputItemModel> items, CancellationToken ct)
     {
@@ -170,7 +165,7 @@ public sealed class SalesInvoiceService : ISalesInvoiceService
             UpdatedDate = now
         };
 
-    // ─── Save ────────────────────────────────────────────────────────────────
+    // Save
 
     public async Task<SaveInvoiceResult> SaveInvoiceAsync(
         InputInvoiceModel invoice,
@@ -434,7 +429,7 @@ public sealed class SalesInvoiceService : ISalesInvoiceService
         }
     }
 
-    // ─── Read ────────────────────────────────────────────────────────────────
+    // Read
 
     public async Task<(InputInvoiceModel? Invoice, List<InputItemModel> Items)?> GetInvoiceByIdAsync(int invoiceId, CancellationToken cancellationToken = default)
     {

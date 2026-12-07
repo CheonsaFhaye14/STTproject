@@ -5,7 +5,7 @@ using Xunit;
 
 namespace STTproject.Tests.ImportTemplate;
 
-// Sheet-assignment outcome only: these use name/position matching, so no columns or header rows are needed.
+// Sheet-assignment outcome only.
 public class WorkbookMatchTests
 {
     private static ImportTemplateEditDto Tpl(params (string Label, string Mode, string? Value, bool Required)[] sheets) => new()
@@ -129,7 +129,7 @@ public class WorkbookMatchTests
     [Fact]
     public void Truncated_assignment_is_refused_and_carries_no_assignment_information()
     {
-        // Seven interchangeable required sheets: 7! = 5,040 equally good assignments, over the 1,000 cap.
+        // Seven interchangeable required sheets: 7!
         using var wb = Book(Enumerable.Range(1, 7).Select(i => ($"S{i}", false)).ToArray());
         var m = WorkbookMatcher.Match(
             Tpl(Enumerable.Range(1, 7).Select(i => ($"T{i}", SheetMatchModes.Any, (string?)null, true)).ToArray()), wb);

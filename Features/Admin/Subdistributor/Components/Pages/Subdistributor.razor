@@ -10,7 +10,7 @@
 
 <div style="@(isLoading ? "display:none;" : "")">
     <div class="clt-page">
-        @* ------------- Header ----------------- *@
+        @* Header *@
         <div class="clt-page-header">
             <div>
                 <h1 class="clt-page-title">Subdistributors</h1>
@@ -21,7 +21,7 @@
             </button>
         </div>
 
-        @* ------------- Subdistributor List Table ----------------- *@
+        @* Subdistributor List Table *@
         <SubdistributorListTable @ref="subDistributorTable" OnLoaded="OnTableLoaded" OnCountChanged="OnCountChanged"
                                   OnEditSubDistributor="OpenEditModal" />
 

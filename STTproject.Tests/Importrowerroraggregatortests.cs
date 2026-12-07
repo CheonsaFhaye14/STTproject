@@ -29,7 +29,7 @@ public class ImportRowErrorAggregatorTests
     private static JsonElement Data(ImportErrorEntry e) => JsonSerializer.SerializeToElement(e.Data);
     private static int Int(ImportErrorEntry e, string name) => Data(e).GetProperty(name).GetInt32();
 
-    // ---- classification and what is skipped ----
+    // classification and what is skipped
 
     [Fact]
     public void Uses_the_code_it_is_given_and_the_column_as_field()
@@ -65,7 +65,7 @@ public class ImportRowErrorAggregatorTests
         Assert.Equal(2, entries.Count);
     }
 
-    // ---- grouping ----
+    // grouping
 
     [Fact]
     public void Different_values_are_different_errors()
@@ -104,7 +104,7 @@ public class ImportRowErrorAggregatorTests
         Assert.Equal(2, entries.Count);
     }
 
-    // ---- counting ----
+    // counting
 
     [Fact]
     public void The_same_row_reported_by_two_layers_counts_once()
@@ -159,7 +159,7 @@ public class ImportRowErrorAggregatorTests
         Assert.Equal("STORE", Data(e).GetProperty("SampleRows")[0].GetProperty("SheetName").GetString());
     }
 
-    // ---- no limit on distinct errors ----
+    // no limit on distinct errors
 
     [Fact]
     public void Every_distinct_error_is_kept_however_many_there_are()
@@ -176,7 +176,7 @@ public class ImportRowErrorAggregatorTests
     [Fact]
     public void Errors_beyond_the_old_limit_keep_aggregating_their_repeats()
     {
-        // 250 distinct SKUs, each on two rows: nothing is dropped and the repeat counts stay right on every group.
+        // 250 distinct SKUs, each on two rows.
         var issues = Enumerable.Range(1, 250).SelectMany(r => new[]
         {
             Issue(r, $"INV{r}", ImportErrorTypes.SkuNotFound, "SkuCode", $"SKU{r}"),
@@ -216,7 +216,7 @@ public class ImportRowErrorAggregatorTests
         Assert.True(Data(variants).GetProperty("Variants").GetArrayLength() <= ImportRowErrorAggregator.MaxVariants);
     }
 
-    // ---- commit-time errors ----
+    // commit-time errors
 
     [Fact]
     public void Explicit_issues_are_aggregated_instead_of_the_results_own_issue_list()
@@ -259,7 +259,7 @@ public class ImportRowErrorAggregatorTests
         Assert.Empty(Run(Issue(1, "INV1", ImportRowErrorAggregator.InvoiceDuplicateCode, value: "INV1")));
     }
 
-    // ---- misc ----
+    // misc
 
     [Fact]
     public void Suggestion_count_is_kept()

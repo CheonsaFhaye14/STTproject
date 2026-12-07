@@ -9,45 +9,27 @@ namespace STTproject.Features.Admin.ImportErrors.Services
 {
     public interface IImportErrorVerificationService
     {
-        /// <summary>
-        /// Option A (the Excel file was corrected). Later uploads the admin can verify against: same subdistributor and import type,
-        /// uploaded after the problem was first detected, and not themselves linked to this error. Newest first.
-        /// </summary>
+        // Option A (the Excel file was corrected).
         Task<IReadOnlyList<VerificationCandidateDto>> GetCandidatesAsync(int importErrorId, CancellationToken ct = default);
 
-        /// <summary>
-        /// Option A (the Excel file was corrected). Re-reads the stored file of <paramref name="verificationBatchId"/>, validates it with the
-        /// importer's own rules (nothing is logged, no batch is created) and resolves the error only when the same problem is gone AND every
-        /// previously affected invoice is in the file. Every other outcome leaves the error Pending.
-        /// Resolves with ResolutionType "Verified by re-import" and records the batch in VerifiedImportBatchId.
-        /// </summary>
+        // Option A (the Excel file was corrected).
         Task<VerificationResultDto> VerifyAndResolveAsync(int importErrorId, int verificationBatchId, CancellationToken ct = default);
 
-        /// <summary>
-        /// Option B (something was corrected inside Entriel: the import template or master data). Re-reads the stored ORIGINAL file(s) this
-        /// error was seen in and validates them with the current template and master data, validate-only: no batch, no saved invoices,
-        /// nothing written to the import log (the only thing saved is what the current template read for each affected row, as RecheckedRows in ImportError.DataJson). Resolves the error only when, in every linked file, the same problem is gone AND every
-        /// affected invoice recorded for that file is still read from it. A missing stored file, or any other outcome, leaves the error Pending.
-        /// Resolves with ResolutionType "Verified by recheck" and leaves VerifiedImportBatchId empty (no corrected file was involved).
-        /// The files that were rechecked are the error's own ImportErrorBatch links, which never change once the error is Resolved;
-        /// ImportErrorDetailsDto.RecheckedImportBatchIds exposes them, so a recheck is never confused with a corrected re-import batch.
-        /// Only the selected error is resolved: other errors the revalidation finds are neither logged nor resolved.
-        /// Nothing is imported: the invoices still have to be uploaded.
-        /// </summary>
+        // Option B (something was corrected inside Entriel: the import template or master data).
         Task<VerificationResultDto> RecheckWithCurrentSettingsAsync(int importErrorId, CancellationToken ct = default);
     }
 
     public sealed class ImportErrorVerificationService : IImportErrorVerificationService
     {
-        /// <summary>Option A. Stored in ImportError.ResolutionType. Must not contain "auto": the pages treat that as an automatic resolution.</summary>
+        // Option A. Stored in ImportError.ResolutionType.
         public const string VerifiedResolutionType = ImportErrorPresentation.VerifiedByReimport;
 
-        /// <summary>Option B. Stored in ImportError.ResolutionType. Must not contain "auto".</summary>
+        // Option B. Stored in ImportError.ResolutionType.
         public const string RecheckResolutionType = ImportErrorPresentation.VerifiedByRecheck;
 
         private const int MaxCandidates = 50;
 
-        /// <summary>Every linked file is validated in full, so an error seen in more files than this is not rechecked automatically. Public so the page can explain the limit instead of offering a recheck that cannot run.</summary>
+        // Every linked file is validated in full.
         public const int MaxRecheckBatches = 10;
 
         private readonly IDbContextFactory<EntrielContext> _factory;
@@ -98,7 +80,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
                 DateTime.SpecifyKind(r.UploadedAt, DateTimeKind.Utc).AddHours(8))).ToList();
         }
 
-        // ---------------------------------------------------------------- Option A: corrected Excel file
+        // Option A: corrected Excel file
 
         public async Task<VerificationResultDto> VerifyAndResolveAsync(int importErrorId, int verificationBatchId, CancellationToken ct = default)
         {
@@ -136,8 +118,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             var failure = await CheckFileAsync(detail, snapshot, userId, verificationBatchId, detail.AffectedInvoiceCodes, null, null, ct);
             if (failure is not null) return failure;
 
-            // The affected-invoice list came from these links (same read as `detail`). If they changed while the file was being checked,
-            // the list is out of date and the check proved nothing about the new evidence.
+            // The affected-invoice list came from these links (same read as `detail`).
             var linkedAtCheck = detail.Batches.Select(b => b.ImportBatchId).ToList();
             var outcome = await ResolveAsync(importErrorId, VerifiedResolutionType, verificationBatchId, userId, linkedAtCheck, ct);
             if (outcome != ResolveOutcome.Resolved) return ResolveRefusal(outcome);
@@ -147,7 +128,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
                 detail.AffectedInvoiceCodes.Count);
         }
 
-        // ---------------------------------------------------------------- Option B: corrected template or master data
+        // Option B: corrected template or master data
 
         public async Task<VerificationResultDto> RecheckWithCurrentSettingsAsync(int importErrorId, CancellationToken ct = default)
         {
@@ -169,8 +150,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             if (userId <= 0)
                 return Result(VerificationOutcome.Unverifiable, "Unable to identify the current user. Please sign in again.");
 
-            // Batch selection: every file this error was actually seen in (ImportErrorBatch links). No "uploaded after" rule and no
-            // "not linked" rule here: the original file is exactly what a template or master data fix has to be proven against.
+            // Batch selection: every file this error was actually seen in (ImportErrorBatch links).
             var links = await ctx.ImportErrorBatches.AsNoTracking()
                 .Where(l => l.ImportErrorId == importErrorId)
                 .Select(l => new
@@ -218,8 +198,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
                 plans.Add((l.ImportBatchId, codes, ev.Rows.Where(r => r.IsReportedRow && r.RowNumber.HasValue).ToList()));
             }
 
-            // The links read for the plans and the links the evidence (detail) was built from must be the same set.
-            // A new upload can be linked to this still-open error at any moment (cross-batch deduplication).
+            // The links read for the plans and the links the evidence.
             if (!detail.Batches.Select(b => b.ImportBatchId).ToHashSet().SetEquals(plans.Select(p => p.BatchId)))
                 return Result(VerificationOutcome.Unverifiable,
                     "This error was seen in another file while it was being checked, so the result would be out of date. Nothing was changed: try again.");
@@ -228,8 +207,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             if (detail.AffectedInvoiceCodes.Any(c => !attributed.Contains(c.Trim())))
                 return Result(VerificationOutcome.Unverifiable, "Entriel could not tell which file each affected invoice came from, so it can't be rechecked.");
 
-            // Every file is read, so the page can show what the current template reads for each row. The first file that does not pass
-            // still decides the outcome, and nothing is resolved unless every file passed.
+            // Every file is read, so the page can show what the current template reads for each row.
             VerificationResultDto? firstFailure = null;
             var rechecked = new List<RecheckedRow>();
             foreach (var plan in plans)
@@ -243,7 +221,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
 
             if (firstFailure is not null) return firstFailure;
 
-            // Resolves only if the error still links to exactly the batches that were just checked (see ResolveAsync).
+            // Resolves only if the error still links to exactly the batches that were just checked.
             var outcome = await ResolveAsync(importErrorId, RecheckResolutionType, null, userId, plans.Select(p => p.BatchId).ToList(), ct);
             if (outcome != ResolveOutcome.Resolved) return ResolveRefusal(outcome);
 
@@ -254,9 +232,9 @@ namespace STTproject.Features.Admin.ImportErrors.Services
                 detail.AffectedInvoiceCodes.Count);
         }
 
-        // ---------------------------------------------------------------- shared
+        // shared
 
-        /// <summary>The checks both paths start with. Returns the error's details, or the result to hand back.</summary>
+        // The checks both paths start with.
         private async Task<(ImportErrorDetailsDto? Detail, VerificationResultDto? Rejection)> LoadVerifiableAsync(int importErrorId, CancellationToken ct)
         {
             var detail = await _details.GetAsync(importErrorId, ct);
@@ -269,12 +247,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             return (detail, null);
         }
 
-        /// <summary>
-        /// The validate-only check of one stored file, shared by both paths. Returns null when the file passes, otherwise the result to hand back.
-        /// Passing means: the file was readable, the same problem (same fingerprint) is no longer reported, and every invoice in
-        /// <paramref name="expectedInvoices"/> is still read from the file. Writes nothing: the validator calls PrepareFromExcelAsync without a file name,
-        /// so no batch is created, no file is stored and nothing is logged (see IInvoiceFileValidator). It uses the current template and master data.
-        /// </summary>
+        // The validate-only check of one stored file, shared by both paths.
         private async Task<VerificationResultDto?> CheckFileAsync(
             ImportErrorDetailsDto detail, ErrorSnapshot err, int userId, int batchId,
             IReadOnlyCollection<string> expectedInvoices, IReadOnlyCollection<ImportErrorAffectedRowDto>? recordRows, List<RecheckedRow>? sink, CancellationToken ct)
@@ -289,9 +262,9 @@ namespace STTproject.Features.Admin.ImportErrors.Services
                 return Result(VerificationOutcome.Unverifiable,
                     "Entriel could not read any rows from that file with the current template, so nothing could be checked.");
 
-            // 1. Is the same problem still reported? Same fingerprint rule the import log uses to decide two errors are the same.
+            // 1. Is the same problem still reported?
             var issues = new List<VerificationIssueDto>();
-            // The rows this recheck still reports. A value read from such a row is the very value that is still wrong, so it is no proof of a fix.
+            // The rows this recheck still reports.
             var stillReportedRows = new HashSet<(string, int)>();
             var stillReportedUnknown = false;
             foreach (var entry in run.Errors)
@@ -307,7 +280,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
                 if (evidence.Rows.Count == 0)
                 {
                     issues.Add(new VerificationIssueDto(null, null, null, reason + " (" + entry.Occurrences + " occurrences)"));
-                    stillReportedUnknown = true;     // which rows are still wrong is not known, so none of them can be called fixed
+                    stillReportedUnknown = true;  // which rows are still wrong is not known, so none of them can be called fixed
                 }
                 foreach (var r in evidence.Rows)
                 {
@@ -318,14 +291,14 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             }
             var stillInvalid = issues.Count;
 
-            // 2. Is every previously affected invoice actually in this file? Absence is not proof of a fix.
+            // 2. Is every previously affected invoice actually in this file?
             var present = run.InvoiceCodes;
 
             var missing = expectedInvoices.Where(i => !present.Contains(i.Trim())).ToList();
             foreach (var m in missing)
                 issues.Add(new VerificationIssueDto(m, null, null, "Not found in this file, so it could not be checked."));
 
-            // Best effort: remember what the current template read for the affected rows it no longer reports. Never decides the result.
+            // Best effort: remember what the current template read for the affected rows it no longer reports.
             if (recordRows is { Count: > 0 } && sink is not null && !stillReportedUnknown)
                 CollectRecheckedRows(detail, batchId,
                     recordRows.Where(row => !stillReportedRows.Contains((row.Sheet ?? string.Empty, row.RowNumber!.Value))).ToList(), run, sink);
@@ -342,10 +315,10 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             return null;
         }
 
-        /// <summary>One affected row as the current template read it: the stored file, where the row is and the value of the error's field.</summary>
+        // One affected row as the current template read it.
         private sealed record RecheckedRow(int Batch, string? Sheet, int Row, string Value);
 
-        /// <summary>Collects (in memory only) what the current template read for the field of this error on each affected row of one stored file.</summary>
+        // Collects (in memory only) what the current template read for the field of this error on each affected row of one stored file.
         private static void CollectRecheckedRows(
             ImportErrorDetailsDto detail, int batchId, IReadOnlyCollection<ImportErrorAffectedRowDto> rows, InvoiceFileValidation run, List<RecheckedRow> sink)
         {
@@ -353,7 +326,6 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             if (string.IsNullOrWhiteSpace(field) || run.Rows is null || run.Rows.Count == 0) return;
 
             // The importer names a unit error's field "UOM" but keeps the cell under the template field "UnitOfMeasure".
-            // Without this the unit column would never match and no value would be stored for the row.
             if (string.Equals(field, "UOM", StringComparison.OrdinalIgnoreCase)) field = "UnitOfMeasure";
 
             var read = new Dictionary<(string, int), string>();
@@ -376,11 +348,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             }
         }
 
-        /// <summary>
-        /// Writes the collected rows into ImportError.DataJson as one new property, RecheckedRows ({ CheckedAt, CheckedBy, Rows }). Every other
-        /// property of that JSON is kept exactly as it was, and nothing else is touched (not the batch links, the evidence or the status).
-        /// Each Verify replaces the previous RecheckedRows. Best effort: a failure is logged and ignored, the verification result never depends on it.
-        /// </summary>
+        // Writes the collected rows into ImportError.DataJson as one new property, RecheckedRows.
         private async Task SaveRecheckedRowsAsync(int importErrorId, List<RecheckedRow> rows, int userId, CancellationToken ct)
         {
             if (rows.Count == 0) return;
@@ -426,13 +394,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
 
         private enum ResolveOutcome { Resolved, NotPending, LinksChanged }
 
-        /// <summary>
-        /// Pending to Resolved, in ONE conditional UPDATE so nothing can slip in between the check and the write. It only touches the
-        /// selected error, and only when (a) it is still Pending (a change made meanwhile, such as Ignore, is never overwritten) and
-        /// (b) its linked batches are exactly <paramref name="checkedBatchIds"/>: a batch linked after the files were read has not been
-        /// checked, so the error stays Pending. <paramref name="verifiedBatchId"/> is only set by Option A.
-        /// Needs EF Core 7+ (ExecuteUpdateAsync). Relies on one ImportErrorBatch row per (error, batch), which ImportLogService maintains.
-        /// </summary>
+        // Pending to Resolved in one conditional UPDATE.
         private async Task<ResolveOutcome> ResolveAsync(
             int importErrorId, string resolutionType, int? verifiedBatchId, int userId,
             IReadOnlyCollection<int> checkedBatchIds, CancellationToken ct)
@@ -458,7 +420,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
 
             if (changed == 1) return ResolveOutcome.Resolved;
 
-            // Nothing was written. Say why, so the admin is told the truth.
+            // Nothing was written.
             var status = await write.ImportErrors.AsNoTracking()
                 .Where(e => e.ImportErrorId == importErrorId).Select(e => e.Status).FirstOrDefaultAsync(ct);
             return status is not null && ImportErrorPresentation.IsPending(status) ? ResolveOutcome.LinksChanged : ResolveOutcome.NotPending;

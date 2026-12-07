@@ -1,5 +1,4 @@
-/* Import Errors list page. Reuses the clt-* table/sidebar classes from Table.css and only adds what the
-   new design needs. Colors fall back to the Entriel palette if your own CSS variables aren't defined. */
+/* Import Errors list page. */
 
 .ie-header-right {
     display: flex;

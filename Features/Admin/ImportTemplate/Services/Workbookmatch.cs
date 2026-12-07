@@ -5,19 +5,19 @@ namespace STTproject.Features.Admin.ImportTemplate.Services;
 
 public enum WorksheetStatus
 {
-    /// <summary>Assigned to a template sheet.</summary>
+    // Assigned to a template sheet.
     Matched,
 
-    /// <summary>Involved in a tie: equally good assignments exist, so it isn't read.</summary>
+    // Involved in a tie: equally good assignments exist, so it isn't read.
     Ambiguous,
 
-    /// <summary>Visible, not assigned, and not involved in any ambiguity.</summary>
+    // Visible, not assigned, and not involved in any ambiguity.
     Unclaimed,
 
-    /// <summary>Hidden or very hidden. Reported, never matched.</summary>
+    // Hidden or very hidden.
     Hidden,
 
-    /// <summary>The assignment was truncated, so nothing can be said about this visible sheet.</summary>
+    // The assignment was truncated, so nothing can be said about this visible sheet.
     Undetermined
 }
 
@@ -25,7 +25,7 @@ public sealed record SheetMatch(ImportTemplateSheetEditDto TemplateSheet, Worksh
 
 public sealed record MissingSheet(ImportTemplateSheetEditDto TemplateSheet, string Reason);
 
-/// <summary>Template sheets and worksheets that are mixed up with each other, with the message to show.</summary>
+// Template sheets and worksheets that are mixed up with each other, with the message to show.
 public sealed record SheetAmbiguity(
     IReadOnlyList<ImportTemplateSheetEditDto> TemplateSheets,
     IReadOnlyList<WorksheetInspection> Worksheets,
@@ -33,62 +33,52 @@ public sealed record SheetAmbiguity(
 
 public sealed record WorksheetReport(WorksheetInspection Worksheet, WorksheetStatus Status, ImportTemplateSheetEditDto? TemplateSheet);
 
-/// <summary>
-/// What one template makes of one workbook: which template sheet reads which worksheet, and everything that
-/// didn't fit. Template selection, sheet assignment and column resolution are separate steps; this is the
-/// outcome of sheet assignment only.
-/// </summary>
+// What one template makes of one workbook.
 public sealed class WorkbookMatch
 {
     public ImportTemplateEditDto Template { get; init; } = default!;
 
-    /// <summary>Template sheets assigned to a worksheet. Empty when <see cref="IsTruncated"/>.</summary>
+    // Template sheets assigned to a worksheet.
     public List<SheetMatch> Matched { get; } = new();
 
-    /// <summary>Visible worksheets nothing claimed. Empty when <see cref="IsTruncated"/>.</summary>
+    // Visible worksheets nothing claimed.
     public List<WorksheetInspection> Unclaimed { get; } = new();
 
-    /// <summary>Hidden worksheets, retained for reporting. Never matched.</summary>
+    // Hidden worksheets, retained for reporting.
     public List<WorksheetInspection> Hidden { get; } = new();
 
-    /// <summary>Blocks the workbook.</summary>
+    // Blocks the workbook.
     public List<MissingSheet> MissingRequired { get; } = new();
 
-    /// <summary>A warning only: the sheet is skipped.</summary>
+    // A warning only: the sheet is skipped.
     public List<MissingSheet> MissingOptional { get; } = new();
 
-    /// <summary>Blocks the workbook. Every affected template sheet and competing worksheet is listed.</summary>
+    // Blocks the workbook.
     public List<SheetAmbiguity> Ambiguities { get; } = new();
 
-    /// <summary>One entry per worksheet, in workbook order, with its status.</summary>
+    // One entry per worksheet, in workbook order, with its status.
     public List<WorksheetReport> Worksheets { get; } = new();
 
-    /// <summary>
-    /// Too many equally good assignments to list. No assignment information in this result can be trusted,
-    /// so Matched, Unclaimed, the missing lists and Ambiguities are left empty on purpose.
-    /// </summary>
+    // Too many equally good assignments to list.
     public bool IsTruncated { get; init; }
 
-    /// <summary>Reasons the workbook can't be used. Ready to show.</summary>
+    // Reasons the workbook can't be used.
     public List<string> Errors { get; } = new();
 
-    /// <summary>The same reasons as <see cref="Errors"/>, with a code and context. Always the same length and order.</summary>
+    // The same reasons as Errors, with a code and context.
     public List<PlanError> ErrorDetails { get; } = new();
 
-    /// <summary>The only way to add an error, so the text list and the typed list can't drift apart.</summary>
+    // The only way to add an error, so the text list and the typed list can't drift apart.
     internal void AddError(PlanErrorKind kind, string message, object? detail = null)
     {
         Errors.Add(message);
         ErrorDetails.Add(new PlanError(kind, message, Detail: detail));
     }
 
-    /// <summary>Things worth knowing that don't stop the import.</summary>
+    // Things worth knowing that don't stop the import.
     public List<string> Warnings { get; } = new();
 
-    /// <summary>
-    /// Fail-closed. Missing optional sheets, unclaimed worksheets and hidden worksheets never affect it.
-    /// Ambiguity of an optional sheet does: that is intentional, same policy as column ambiguity.
-    /// </summary>
+    // Fail-closed.
     public bool IsEligible => !IsTruncated && MissingRequired.Count == 0 && Ambiguities.Count == 0;
 }
 
@@ -162,7 +152,7 @@ public static class WorkbookMatcher
         return match;
     }
 
-    // Template sheets that share candidate worksheets are one ambiguity, so the user sees the whole tangle once.
+    // Template sheets that share candidate worksheets are one ambiguity.
     private static void AddAmbiguities(WorkbookMatch match, WorkbookAssignment assignment)
     {
         var parent = new Dictionary<string, string>();

@@ -11,43 +11,37 @@ namespace STTproject.Features.Admin.ImportErrors.Services
 {
     public interface IImportErrorDetailsService
     {
-        /// <summary>Null when the error doesn't exist.</summary>
+        // Null when the error doesn't exist.
         Task<ImportErrorDetailsDto?> GetAsync(int importErrorId, CancellationToken ct = default);
 
-        /// <summary>The stored upload for a batch, or null when it was never saved or was cleaned up.</summary>
+        // The stored upload for a batch, or null when it was never saved or was cleaned up.
         Task<ImportOriginalFile?> GetOriginalFileAsync(int importBatchId, CancellationToken ct = default);
 
-        /// <summary>Every sheet in a batch's stored original file, with its first rows. Never throws: a missing or unreadable file sets Problem.</summary>
+        // Every sheet in a batch's stored original file, with its first rows.
         Task<ImportSheetPreviewDto> GetSheetPreviewAsync(int importBatchId, CancellationToken ct = default);
 
-        /// <summary>Every batch this error appeared in (ImportErrorBatch), newest first, with the context a template is chosen by.</summary>
+        // Every batch this error appeared in.
         Task<IReadOnlyList<FixContextDto>> GetFixContextsAsync(int importErrorId, CancellationToken ct = default);
 
-        /// <summary>
-        /// Active templates that could have read the given batch's file: the subdistributor's own templates when it has any,
-        /// otherwise the global default(s). Empty when none exists, or when the batch is not linked to this error.
-        /// </summary>
+        // Active templates that could have read the given batch's file.
         Task<IReadOnlyList<FixTemplateOption>> FindFixTemplatesAsync(int importErrorId, int importBatchId, CancellationToken ct = default);
 
-        /// <summary>
-        /// Remembers which way the admin chose in the Fix window (reimport, template or mapping) as FixChoice in ImportError.DataJson, so a later
-        /// resolution can say how it was fixed. Only for a Pending error. Best effort: never throws, and every other property of the JSON is kept.
-        /// </summary>
+        // Remembers which way the admin chose in the Fix window.
         Task RecordFixChoiceAsync(int importErrorId, string choice, CancellationToken ct = default);
 
-        /// <summary>Pending → Ignored. False when the error isn't Pending.</summary>
+        // Pending → Ignored.
         Task<bool> IgnoreAsync(int importErrorId, CancellationToken ct = default);
 
-        /// <summary>Ignored → Pending. False when the error isn't Ignored.</summary>
+        // Ignored → Pending.
         Task<bool> ReopenAsync(int importErrorId, CancellationToken ct = default);
 
-        /// <summary>Pending → Resolved, recording the chosen type, the admin and the time. False when the error isn't Pending.</summary>
+        // Pending → Resolved, recording the chosen type, the admin and the time.
         Task<bool> ResolveManuallyAsync(int importErrorId, string resolutionType, CancellationToken ct = default);
     }
 
     public sealed class ImportErrorDetailsService : IImportErrorDetailsService
     {
-        /// <summary>Offered in the Resolve manually window. None may contain "auto": ImportErrorPresentation treats that as an automatic resolution.</summary>
+        // Offered in the Resolve manually window.
         public static readonly IReadOnlyList<string> ManualResolutionTypes = new[]
         {
             "Source file corrected",
@@ -152,12 +146,12 @@ namespace STTproject.Features.Admin.ImportErrors.Services
                     l.Occurrences,
                     FirstSeen = (DateTime?)l.FirstSeenAt,
                     LastSeen = (DateTime?)l.LastSeenAt,
-                    // Linked evidence first; the legacy per-batch DataJson is the fallback (older rows, or evidence not linked yet).
+                    // Linked evidence first; the legacy per-batch DataJson is the fallback.
                     DataJson = l.Evidence != null && l.Evidence.DataJson != null ? l.Evidence.DataJson : l.DataJson
                 })
                 .ToListAsync(ct);
 
-            // The earlier error this one follows, read only. It is never modified.
+            // The earlier error this one follows, read only.
             var prev = e.PreviousImportErrorId is int pid
                 ? await ctx.ImportErrors.AsNoTracking()
                     .Where(x => x.ImportErrorId == pid)
@@ -239,7 +233,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
                 RecheckedImportBatchIds = ImportErrorPresentation.StatusKey(e.Status) == ImportErrorPresentation.Resolved && ImportErrorPresentation.IsVerifiedByRecheck(e.ResolutionType)
                     ? ordered.Select(l => l.BatchId).ToList()
                     : new List<int>(),
-                // Verifiable only with complete evidence: a truncated list can't prove that every affected invoice passed.
+                // Verifiable only with complete evidence.
                 CanVerify = string.Equals(e.ImportType, "SalesInvoice", StringComparison.OrdinalIgnoreCase)
                             && !string.IsNullOrEmpty(e.Fingerprint) && e.SubDistributorId.HasValue
                             && invoices.Count > 0 && !truncated,
@@ -347,9 +341,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             return new ImportOriginalFile(name, type, bytes);
         }
 
-        // ---------------- status changes ----------------
-        // Only the columns that exist today are used: Status, ResolutionType, ResolvedBy, ResolvedAt.
-        // ImportError has no note or reason column and no audit trail, so none is stored.
+        // Status changes: only uses columns that exist today.
 
         public async Task RecordFixChoiceAsync(int importErrorId, string choice, CancellationToken ct = default)
         {
@@ -443,8 +435,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             return true;
         }
 
-        // ---------------- evidence parsing ----------------
-        // Same storage format the export service reads (ImportErrorBatch.DataJson: AffectedRows / SampleRows / AffectedInvoices / Truncated).
+        // Evidence parsing: same format the export service reads.
 
         internal sealed record Evidence(List<ImportErrorAffectedRowDto> Rows, bool Truncated, List<string> Invoices);
 
@@ -492,7 +483,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
                                     // Evidence written before IsReportedRow existed has no mark: its rows are the reported ones.
                                     IsReportedRow = !(Prop(item, "IsReportedRow", out var reportedFlag) && reportedFlag.ValueKind == JsonValueKind.False),
                                     ProblemField = Text(item, "ProblemField"),
-                                    // A present empty string means "the cell was blank"; a missing or null property means nothing was stored.
+                                    // A present empty string means "the cell was blank".
                                     HasProblemValue = Prop(item, "ProblemValue", out var pv) && pv.ValueKind == JsonValueKind.String,
                                     ProblemValue = Prop(item, "ProblemValue", out var pv2) && pv2.ValueKind == JsonValueKind.String ? pv2.GetString() : null,
                                     Details = ReadDetails(item),
@@ -516,7 +507,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             return new Evidence(rows, truncated, invoices);
         }
 
-        // "Sales · 165, Sales · 170 and 3 more": the rows the importer reported in one attempt (context rows are not listed).
+        // "Sales · 165, Sales · 170 and 3 more".
         private static string? ReportedRowsText(List<ImportErrorAffectedRowDto> rows)
         {
             var labels = rows
@@ -531,8 +522,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
                 : string.Join(", ", labels.Take(5)) + " and " + (labels.Count - 5) + " more";
         }
 
-        // Batches arrive newest first. Attempts that uploaded the identical file (same ImportFileId) share a group; a batch with
-        // no shared file is a group of its own. Nothing is merged or hidden: every attempt stays in its group's Batches.
+        // Batches arrive newest first.
         private static List<ImportErrorUploadGroupDto> BuildUploadGroups(List<ImportErrorBatchDetailDto> batches)
         {
             var groups = new List<ImportErrorUploadGroupDto>();
@@ -555,10 +545,9 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             return groups;
         }
 
-        // ---------------- logical rows ----------------
+        // logical rows
 
-        // One entry per (sheet, row number) however many uploads listed it. Rows arrive newest upload first, so Snapshots are newest first.
-        // A row with no row number cannot be matched to another, so it stays on its own.
+        // One entry per (sheet, row number) however many uploads listed it.
         private static List<ImportErrorLogicalRowDto> BuildLogicalRows(
             List<ImportErrorAffectedRowDto> rows, Dictionary<int, (string File, DateTime Uploaded)> batchInfo)
         {
@@ -614,8 +603,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
                 .ToList();
         }
 
-        // What the newest recheck read for each row's field: ImportError.DataJson > RecheckedRows. No such property (never rechecked, or older
-        // data) or unreadable JSON: the rows simply have no checked value.
+        // What the newest recheck read for each row's field: ImportError.DataJson > RecheckedRows.
         private static void AttachRecheckedRows(string? dataJson, List<ImportErrorLogicalRowDto> logicalRows)
         {
             if (string.IsNullOrWhiteSpace(dataJson)) return;
@@ -630,7 +618,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
                 DateTime? checkedAt = Prop(rc, "CheckedAt", out var at) && at.ValueKind == JsonValueKind.String && at.TryGetDateTime(out var dt)
                     ? DateTime.SpecifyKind(dt, DateTimeKind.Utc) : null;
 
-                // The same Excel row can come from several files; the newest file (highest batch id) wins. The list is stored in that order.
+                // The same Excel row can come from several files; the newest file (highest batch id) wins.
                 var latest = new Dictionary<(string, int), string>();
                 foreach (var item in list.EnumerateArray())
                 {
@@ -653,12 +641,11 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             }
         }
 
-        // ---------------- overview facts ----------------
+        // overview facts
 
         private static readonly Regex ItemNameInMessage = new(@"\(([^()]+)\)\.?\s*$", RegexOptions.Compiled);
 
-        // Customer and unit-of-measure errors store more than their one Value. The newest reported row's structured details are used;
-        // older evidence falls back to what the error itself stored (Value, Context, and the item name inside the message).
+        // older evidence falls back to what the error itself stored.
         private static List<ImportErrorFactDto> BuildFacts(string errorType, string value, string message, string? dataJson, List<ImportErrorAffectedRowDto> rows)
         {
             string? Detail(string key) => rows
@@ -710,11 +697,9 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             catch (JsonException) { return null; }
         }
 
-        // ---------------- correction state ----------------
+        // correction state
 
-        // Judged only from what is already stored. "Corrected" needs a validation that actually ran: a corrected file that passed
-        // verification (VerifiedImportBatchId) or a recheck with current settings. An error simply missing from a later upload's list is
-        // NOT proof: that upload's rows are not kept, so it may never have contained the affected invoice.
+        // Judged only from what is already stored.
         private static async Task<(string State, string Note, int? BatchId)> GetCorrectionAsync(
             EntrielContext ctx, string status, string? resolutionType, int? verifiedBatchId, string importType, int? subDistributorId,
             int? lastBatchId, DateTime? lastUploadedAt, CancellationToken ct)
@@ -733,7 +718,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             var uploaded = lastUploadedAt.Value;
             var id = lastBatchId.Value;
 
-            // A later upload counts as checked when its file was read: it did not fail and it read at least one row.
+            // A later upload counts as checked.
             var laterChecked = await ctx.ImportBatches.AsNoTracking().CountAsync(b =>
                 b.ImportType == importType && b.SubDistributorId == subDistributorId
                 && b.BatchStatus != "Failed" && (b.TotalRows ?? 0) > 0

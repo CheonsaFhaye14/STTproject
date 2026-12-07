@@ -2,7 +2,6 @@
 using Microsoft.AspNetCore.Components;
 using STTproject.Data;
 using STTproject.Services;
-using STTproject.Services.Diagnostics;
 
 namespace STTproject.Features.User.Home.Components.Sections
 {
@@ -30,10 +29,6 @@ namespace STTproject.Features.User.Home.Components.Sections
 
         [Parameter]
         public int UserId { get; set; }
-
-        /// <summary>The page's performance-measurement visit (from Home), if any.</summary>
-        [CascadingParameter]
-        public PageVisit? Visit { get; set; }
 
         [Parameter]
         public List<SubDistributor> SubdList { get; set; } = new();
@@ -90,9 +85,7 @@ namespace STTproject.Features.User.Home.Components.Sections
                 return;
             }
 
-            // Prerender: show the "Loading…" row only. The rows (every invoice this encoder entered) are too large
-            // to carry over, so the live (interactive) instance loads them, once: loadedUserId is set below
-            // before the first await, so later parameter updates from Home return above.
+            // Prerender: show the "Loading…" row only.
             if (!RendererInfo.IsInteractive)
             {
                 return;
@@ -100,7 +93,6 @@ namespace STTproject.Features.User.Home.Components.Sections
 
             loadedUserId = UserId;
             isLoadingData = true;
-            using var _ = Visit?.Measure("Recent.OnParametersSet");
             try
             {
                 await ReloadRecentActivityAsync();
@@ -111,11 +103,7 @@ namespace STTproject.Features.User.Home.Components.Sections
             }
         }
 
-        /// <summary>
-        /// Shows the LoadingOverlay while <paramref name="work"/> runs.
-        /// Ignores extra clicks while something is already loading, and always
-        /// hides the overlay again even if the work throws.
-        /// </summary>
+        // Shows the LoadingOverlay while work runs.
         private async Task RunWithLoadingAsync(string title, string? subtitle, Func<Task> work)
         {
             if (isBusy)
@@ -139,9 +127,7 @@ namespace STTproject.Features.User.Home.Components.Sections
             }
         }
 
-        /// <summary>
-        /// Full page navigation: keep the overlay up until the browser leaves the page.
-        /// </summary>
+        // Full page navigation: keep the overlay up until the browser leaves the page.
         private async Task NavigateWithLoadingAsync(string url, string title)
         {
             if (isBusy)
@@ -160,9 +146,8 @@ namespace STTproject.Features.User.Home.Components.Sections
 
         private async Task ReloadRecentActivityAsync()
         {
-            var userId = UserId;
-            var batchTask = Visit.TimeAsync("Recent.BatchRows", () => homeService.GetSalesInvoiceBatchRowsAsync(userId));
-            var flatTask = Visit.TimeAsync("Recent.FlatRows", () => homeService.GetSalesInvoiceFlatRowsAsync(userId));
+            var batchTask = homeService.GetSalesInvoiceBatchRowsAsync(UserId);
+            var flatTask = homeService.GetSalesInvoiceFlatRowsAsync(UserId);
             await Task.WhenAll(batchTask, flatTask);
 
             batchRows = batchTask.Result;
@@ -178,7 +163,7 @@ namespace STTproject.Features.User.Home.Components.Sections
             ApplyFilters();
         }
 
-        // ---------- Filtering ----------
+        // Filtering
 
         private void ApplyFilters()
         {
@@ -308,7 +293,7 @@ namespace STTproject.Features.User.Home.Components.Sections
             ApplyFilters();
         }
 
-        // ---------- Batch View Modal ----------
+        // Batch View Modal
 
         Task OpenBatchDetailsAsync(HomeSalesInvoiceBatchRow row) =>
             RunWithLoadingAsync("Loading batch details…", row.BatchId, async () =>
@@ -334,7 +319,7 @@ namespace STTproject.Features.User.Home.Components.Sections
             selectedBatchInvoices = new();
         }
 
-        // ---------- Invoice Detail Modal ----------
+        // Invoice Detail Modal
 
         async Task OpenInvoiceDetailsAsync(HomeSalesInvoiceFlatRow row)
         {

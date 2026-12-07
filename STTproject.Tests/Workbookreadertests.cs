@@ -8,12 +8,10 @@ using Xunit;
 
 namespace STTproject.Tests.ImportTemplate;
 
-// Step 5a: the database-free workbook reader. It turns a ResolvedWorkbook into logical rows (one shared row budget,
-// workbook order, source identity on every row) or into the reasons the workbook can't be read. The importer itself
-// needs a database, so flat-file compatibility is checked here, at the point where the rows are produced.
+// Step 5a: the database-free workbook reader.
 public class WorkbookReaderTests
 {
-    // ── helpers ──────────────────────────────────────────────────────────
+    // helpers
 
     private static ImportTemplateColumnEditDto Col(string field, string header, bool required = true) => new()
     {
@@ -76,7 +74,7 @@ public class WorkbookReaderTests
     private static WorkbookReadPlan PlanFor(ImportTemplateEditDto tpl, XLWorkbook wb, int maxRows = int.MaxValue) =>
         WorkbookReader.Plan(WorkbookResolver.Resolve(tpl, wb), "SalesInvoice", maxRows);
 
-    // ── Logical rows ─────────────────────────────────────────────────────
+    // Logical rows
 
     [Fact]
     public void A_flat_sheet_yields_every_data_row_with_its_source_and_fields()
@@ -129,7 +127,7 @@ public class WorkbookReaderTests
         Assert.Equal(3, rows.Rows().Count());
     }
 
-    // ── Source identity ──────────────────────────────────────────────────
+    // Source identity
 
     [Fact]
     public void Source_identity_is_the_workbook_position_with_hidden_sheets_counted()
@@ -156,7 +154,7 @@ public class WorkbookReaderTests
         Assert.Equal(new[] { new SourceRowKey(1, 2), new SourceRowKey(2, 2) }, sources);
     }
 
-    // ── Shared row budget and order ──────────────────────────────────────
+    // Shared row budget and order
 
     [Fact]
     public void Sheets_are_read_in_workbook_order_not_template_order()
@@ -216,7 +214,7 @@ public class WorkbookReaderTests
             Sheet("Lines", SheetMatchModes.Exact, "Lines")), wb);
         Assert.True(resolved.IsFullyReadable);
 
-        // Built directly: Plan refuses split workbooks until the join exists, but the budget rule is decided now.
+        // Built directly: Plan refuses split workbooks until the join exists.
         var rows = new WorkbookRows(resolved.ReadableSheets.OrderBy(s => s.Inspection.SheetIndex).ToList(), maxRows: 2);
 
         Assert.Equal(new[] { "Header", "Lines" }, rows.Sheets.Select(s => s.Inspection.Name));
@@ -241,7 +239,7 @@ public class WorkbookReaderTests
         Assert.Equal(expected, WorkbookReader.IsLineBearing(sheet));
     }
 
-    // ── Flat-file compatibility with the old single-sheet read ───────────
+    // Flat-file compatibility with the old single-sheet read
 
     // Same iteration the importer used to do by hand: rows after the header, up to maxRows of them.
     [Theory]
@@ -273,7 +271,7 @@ public class WorkbookReaderTests
             }
     }
 
-    // ── Plan: strict policy ──────────────────────────────────────────────
+    // Plan: strict policy
 
     [Fact]
     public void A_clean_flat_workbook_gets_rows_and_no_errors()
@@ -348,7 +346,7 @@ public class WorkbookReaderTests
         Assert.Contains(plan.Errors, e => e == WorkbookMatcher.TruncatedMessage);
     }
 
-    // ── Plan: required fields (the registry is the one definition) ───────
+    // Plan: required fields (the registry is the one definition)
 
     [Fact]
     public void Missing_required_fields_are_named_the_way_the_registry_names_them()
@@ -397,7 +395,7 @@ public class WorkbookReaderTests
         Assert.True(InvoiceDataValidator.ValidateRequiredHeaders(mapped).IsValid);
     }
 
-    // ── Plan: split workbooks are refused until the join exists ──────────
+    // Plan: split workbooks are refused until the join exists
 
     [Fact]
     public void Invoices_split_across_a_header_sheet_and_a_detail_sheet_are_refused_not_half_read()

@@ -44,8 +44,7 @@ public sealed class MapItemDraftService
         }
         catch (JsonException)
         {
-            // Draft was saved under an older shape (e.g. Conversion was decimal, now int)
-            // or is otherwise corrupt — discard it instead of crashing the circuit.
+            // Draft was saved under an older shape.
             return new MapItemDraftStore();
         }
     }

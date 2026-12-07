@@ -5,11 +5,7 @@ using STTproject.Models;
 
 namespace STTproject.Features.Admin.ImportTemplate.Services;
 
-/// <summary>
-/// One row as the importer sees it: a physical row plus the template's field mapping for its sheet.
-/// Importers read fields through <see cref="Cell"/> and <see cref="Rule"/>, never by column number, so that a later
-/// header/detail assembly stage can supply some fields from another sheet's row without touching the importer.
-/// </summary>
+// One row as the importer sees it: a physical row plus the template's field mapping for its sheet.
 public sealed class LogicalRow
 {
     private readonly IReadOnlyDictionary<string, int> _columns;
@@ -25,33 +21,29 @@ public sealed class LogicalRow
 
     public ResolvedWorksheet Sheet { get; }
 
-    /// <summary>The physical row this logical row was read from.</summary>
+    // The physical row this logical row was read from.
     public IXLRow Row { get; }
 
-    /// <summary>Worksheet position in the original workbook (1-based, hidden sheets counted).</summary>
+    // Worksheet position in the original workbook (1-based, hidden sheets counted).
     public int SheetIndex => Sheet.Inspection.SheetIndex;
     public int RowNumber => Row.RowNumber();
 
-    /// <summary>Where this row came from. Row numbers alone collide across sheets.</summary>
+    // Where this row came from.
     public SourceRowKey Source => new(SheetIndex, RowNumber);
 
-    /// <summary>The fields this row can supply, in column order of its sheet's resolution.</summary>
+    // The fields this row can supply, in column order of its sheet's resolution.
     public IEnumerable<string> FieldKeys => _columns.Keys;
 
     public bool Has(string field) => _columns.ContainsKey(field);
 
-    /// <summary>The cell a field is read from, or null when the field isn't mapped.</summary>
+    // The cell a field is read from, or null when the field isn't mapped.
     public IXLCell? Cell(string field) => _columns.TryGetValue(field, out var column) ? Row.Cell(column) : null;
 
-    /// <summary>The template's "how to read it" rule for a field, or null when the field isn't mapped.</summary>
+    // The template's "how to read it" rule for a field, or null when the field isn't mapped.
     public ImportTemplateColumnEditDto? Rule(string field) => _rules.TryGetValue(field, out var rule) ? rule : null;
 }
 
-/// <summary>
-/// The logical rows of a workbook, in a fixed order: sheets in workbook order, rows ascending.
-/// One shared row budget covers every sheet. Enumerating again starts a fresh, identical pass, which is what lets
-/// a pre-scan and the real read see the same rows.
-/// </summary>
+// The logical rows of a workbook, in a fixed order: sheets in workbook order, rows ascending.
 public sealed class WorkbookRows
 {
     public WorkbookRows(IReadOnlyList<ResolvedWorksheet> sheets, int maxRows)
@@ -61,17 +53,13 @@ public sealed class WorkbookRows
         MaxRows = maxRows;
     }
 
-    /// <summary>Every sheet given, in workbook order, header-only sheets included (header/detail assembly will need them).</summary>
+    // Every sheet given, in workbook order, header-only sheets included.
     public IReadOnlyList<ResolvedWorksheet> Sheets { get; }
 
-    /// <summary>The sheets whose rows are read: the ones that carry line data.</summary>
+    // The sheets whose rows are read: the ones that carry line data.
     public IReadOnlyList<ResolvedWorksheet> LineSheets { get; }
 
-    /// <summary>
-    /// Data rows to examine across all line-bearing sheets, blank rows included: the same unit the single-sheet
-    /// importer always used. A header-only sheet never uses any of it. It limits the rows read, not the size of
-    /// any worksheet.
-    /// </summary>
+    // Data rows to examine across all line-bearing sheets, blank rows included.
     public int MaxRows { get; }
 
     public IEnumerable<LogicalRow> Rows()
@@ -94,15 +82,15 @@ public sealed class WorkbookRows
     }
 }
 
-/// <summary>What the reader decided about a resolved workbook: either rows to read, or the reasons it can't be read.</summary>
+// What the reader decided about a resolved workbook.
 public sealed class WorkbookReadPlan
 {
-    /// <summary>Reasons the workbook can't be read, ready to show. Empty when <see cref="Rows"/> is set.</summary>
+    // Reasons the workbook can't be read, ready to show.
     public List<string> Errors { get; } = new();
 
     public List<string> Warnings { get; } = new();
 
-    /// <summary>The same reasons as <see cref="Errors"/>, with a code and context. Always the same length and order.</summary>
+    // The same reasons as Errors, with a code and context.
     public List<PlanError> ErrorDetails { get; } = new();
 
     internal void AddError(PlanErrorKind kind, string message, int? sheetIndex = null, string? sheetName = null, object? detail = null)
@@ -111,25 +99,22 @@ public sealed class WorkbookReadPlan
         ErrorDetails.Add(new PlanError(kind, message, sheetIndex, sheetName, detail));
     }
 
-    /// <summary>
-    /// The same sheet-level shortfalls the <see cref="Errors"/> text describes, as data, for the results UI.
-    /// Presentation only: <see cref="Errors"/> still carries every message.
-    /// </summary>
+    // The same sheet-level shortfalls the Errors text describes, as data, for the results UI.
     public List<SheetShortfall> SheetShortfalls { get; } = new();
 
-    /// <summary>The sheets that resolved cleanly, in workbook order. Set even when the plan has errors.</summary>
+    // The sheets that resolved cleanly, in workbook order.
     public IReadOnlyList<ResolvedWorksheet> Sheets { get; init; } = Array.Empty<ResolvedWorksheet>();
 
-    /// <summary>Every field mapped on any readable sheet.</summary>
+    // Every field mapped on any readable sheet.
     public IReadOnlyList<string> MappedFields { get; init; } = Array.Empty<string>();
 
-    /// <summary>Null when the workbook can't be read.</summary>
+    // Null when the workbook can't be read.
     public WorkbookRows? Rows { get; set; }
 }
 
 public static class WorkbookReader
 {
-    /// <summary>Fields that only a line row can supply. A sheet mapping any of them is line-bearing.</summary>
+    // Fields that only a line row can supply.
     public static readonly IReadOnlySet<string> LineFields = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "SkuCode", "ItemName", "Quantity", "CaseQuantity", "DozenQuantity", "PieceQuantity", "InBoxQuantity"
@@ -143,13 +128,7 @@ public static class WorkbookReader
     public static string MissingColumnsMessage(IEnumerable<string> messages) =>
         "Missing required columns: " + string.Join(" ", messages);
 
-    /// <summary>
-    /// Decides whether a resolved workbook can be read, under the strict policy: the sheet assignment must be
-    /// eligible and every matched sheet must resolve cleanly (Step 6 will relax this for skippable sheets).
-    /// Required fields are checked across the whole workbook, with the registry as the single definition.
-    /// Until header/detail assembly exists, every sheet must also hold all required fields on its own, so a
-    /// workbook that splits invoices across sheets is refused instead of half-read.
-    /// </summary>
+    // Decides whether a resolved workbook can be read, under the strict policy.
     public static WorkbookReadPlan Plan(ResolvedWorkbook resolved, string importType, int maxRows)
     {
         var readable = resolved.ReadableSheets.OrderBy(s => s.Inspection.SheetIndex).ToList();
@@ -211,10 +190,7 @@ public static class WorkbookReader
         return plan;
     }
 
-    /// <summary>
-    /// The facts <see cref="DescribeSheetShortfall"/> words as a sentence, kept as data. Reads the same inputs and
-    /// changes nothing about the message text.
-    /// </summary>
+    // The facts DescribeSheetShortfall words as a sentence, kept as data.
     private static SheetShortfall BuildSheetShortfall(
         ImportTypeDefinition def, ResolvedWorksheet sheet, IReadOnlyList<ResolvedWorksheet> all,
         IReadOnlyList<string> messages, string message)
@@ -263,7 +239,7 @@ public static class WorkbookReader
             ? DisplayOf(def, group[0])
             : "one of " + string.Join(" / ", group.Select(k => DisplayOf(def, k)));
 
-    /// <summary>No readable sheet maps these required fields. Names the fields and the sheets that were read.</summary>
+    // No readable sheet maps these required fields.
     private static string DescribeWorkbookShortfall(
         ImportTypeDefinition def, IReadOnlyList<ResolvedWorksheet> sheets, IEnumerable<string> pooled, IReadOnlyList<string> messages)
     {
@@ -284,10 +260,7 @@ public static class WorkbookReader
         return string.Join(" ", parts);
     }
 
-    /// <summary>
-    /// A sheet is missing required fields that other sheets do map. Says, per field, whether the template doesn't map it
-    /// for this sheet or its header wasn't found, and where it is mapped instead.
-    /// </summary>
+    // A sheet is missing required fields that other sheets do map.
     private static string DescribeSheetShortfall(
         ImportTypeDefinition def, ResolvedWorksheet sheet, IReadOnlyList<ResolvedWorksheet> all, IReadOnlyList<string> messages)
     {
@@ -330,7 +303,6 @@ public static class WorkbookReader
             fields.Add($"{GroupLabel(def, group)} ({why})");
         }
 
-        // Lead with the failure that actually happened. Header mismatch alone is a header problem;
         // anything involving an unmapped field is the "can't provide all required fields" case.
         var lead = headerMismatch && !notConfigured
             ? $"Sheet \"{sheet.Inspection.Name}\" is missing required headers in row {sheet.HeaderRow}."
@@ -345,7 +317,7 @@ public static class WorkbookReader
         }
         if (headerMismatch)
         {
-            // TemplateSheetResolver.Norm ignores case and collapses spaces and . # / - , : ( ) ; any other character still has to match.
+            // TemplateSheetResolver.Norm ignores case and collapses spaces and .
             parts.Add($"Compare the headers in row {sheet.HeaderRow} with the expected headers above. " +
                       "Case, spaces and the characters . # / - , : ( ) are ignored when matching headers. " +
                       "Also check that the template sheet is assigned to the correct worksheet.");
@@ -359,20 +331,20 @@ public static class WorkbookReader
 
 public enum MissingFieldReason
 {
-    /// <summary>The template doesn't map this field for the sheet.</summary>
+    // The template doesn't map this field for the sheet.
     NotMapped,
-    /// <summary>The template maps it, but its header wasn't found in the header row.</summary>
+    // The template maps it, but its header wasn't found in the header row.
     HeaderNotFound
 }
 
-/// <summary>One required field (or one-of group) a sheet can't supply.</summary>
+// One required field (or one-of group) a sheet can't supply.
 public sealed record MissingField(
     string Label,
     MissingFieldReason Reason,
     IReadOnlyList<string> ExpectedHeaders,
     IReadOnlyList<string> MappedOnSheets);
 
-/// <summary>A sheet that can't provide every required field on its own, as data. <see cref="Message"/> is the original sentence.</summary>
+// A sheet that can't provide every required field on its own, as data.
 public sealed record SheetShortfall(
     int SheetIndex,
     string SheetName,

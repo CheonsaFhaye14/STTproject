@@ -1,5 +1,4 @@
-@* Deleting a mapped item. Not on any invoice: a plain confirm. On invoices: choose to move the lines to another item
-   (then delete) or to deactivate it. Styles: wwwroot/css/retire-dialog.css *@
+@* Deleting a mapped item. *@
 @inject InvoiceLineTransferService Transfer
 @inject IMapItemService MapItemService
 @inject IUserContextService UserContext
@@ -282,9 +281,9 @@
     private TransferItemInfo? targetItem;
     private Dictionary<int, int> uomMap = new();
     private TransferPreview? preview;
-    /// <summary>The user's answer per old unit ("Which was right on the invoices?"); missing = keep the stock.</summary>
+    // The user's answer per old unit ("Which was right on the invoices?"); missing = keep the stock.
     private Dictionary<int, QuantityMode> choices = new();
-    /// <summary>Ready units the user opened (or answered), so they stay shown as a card.</summary>
+    // Ready units the user opened (or answered), so they stay shown as a card.
     private HashSet<int> opened = new();
     private bool showSearch, confirming, confirmDeactivate;
 
@@ -302,12 +301,12 @@
             </RetireConfirm>
         }
     };
-    /// <summary>Share of name words in common for an item to be suggested (unless it's the same company item).</summary>
+    // Share of name words in common for an item to be suggested (unless it's the same company item).
     private const double MinSimilarity = 0.3;
-    /// <summary>The best items to move to (same company item and matching units first).</summary>
+    // The best items to move to (same company item and matching units first).
     private List<(TransferItemInfo Item, int ToCheck)> suggestions = new();
 
-    /// <summary>The suggestions, plus the chosen item when it was found by search.</summary>
+    // The suggestions, plus the chosen item when it was found by search.
     private List<(TransferItemInfo Item, int ToCheck)> ShownSuggestions =>
         targetItem is null || suggestions.Any(x => x.Item.SubdItemId == targetItem.SubdItemId)
             ? suggestions
@@ -328,7 +327,7 @@
     private static string AmountChange(TransferMoveSummary? m) =>
         m is null || m.AmountAfter == m.AmountBefore ? "" : $" · {(m.AmountAfter > m.AmountBefore ? "+" : "−")}₱{Math.Abs(m.AmountAfter - m.AmountBefore):N2}";
 
-    /// <summary>How many of the item's used units won't simply move to this item: no matching unit, or sizes that don't divide.</summary>
+    // How many of the item's used units won't simply move to this item.
     private int ToCheck(TransferItemInfo t) => UsedUoms.Count(u =>
     {
         if (InvoiceLineTransferService.SuggestTarget(u, t.Uoms) is not int id) return true;
@@ -338,13 +337,13 @@
     private int? loadedId;
     private int? perUomId;
 
-    /// <summary>Units with a conversion, smallest first: the choices of "Show per".</summary>
+    // Units with a conversion, smallest first: the choices of "Show per".
     private List<TransferUomInfo> SizedUnits => source?.Uoms
         .Where(u => InvoiceLineTransferService.Snap(u.Conversion) is > 0)
         .OrderBy(u => InvoiceLineTransferService.Snap(u.Conversion))
         .ToList() ?? new();
 
-    /// <summary>The unit sizes are shown in: the chosen one, else the smallest (so most read as whole numbers).</summary>
+    // The unit sizes are shown in: the chosen one, else the smallest (so most read as whole numbers).
     private TransferUomInfo? PerUnit =>
         SizedUnits.FirstOrDefault(u => u.ItemsUomId == perUomId) ?? SizedUnits.FirstOrDefault();
 
@@ -355,11 +354,11 @@ Enumerable.Empty<TransferUomInfo>();
     private string LinesText => Plural(source?.Lines ?? 0, "invoice line");
     private string InvoicesText => Plural(source?.Invoices ?? 0, "invoice");
 
-    /// <summary>Company item code and name: from the item, else the table row's name.</summary>
+    // Company item code and name: from the item, else the table row's name.
     private string? CompanyItemText => source?.CompanyItemLabel
         ?? (string.IsNullOrWhiteSpace(Item?.CompanyItemName) ? null : Item!.CompanyItemName);
 
-    /// <summary>"×12", "1/12", or "stock unit" at conversion 1.</summary>
+    // "×12", "1/12", or "stock unit" at conversion 1.
     private string UnitSize(TransferUomInfo u)
     {
         var size = InvoiceLineTransferService.Snap(u.Conversion);
@@ -368,7 +367,7 @@ Enumerable.Empty<TransferUomInfo>();
         if (per is null || InvoiceLineTransferService.Snap(per.Conversion) is not decimal basis) return "";
         if (per.ItemsUomId == u.ItemsUomId) return $"1 {u.UomName}";
 
-        // Bigger than the basis: "= 24 PC". Smaller: "4.8 per CS".
+        // Bigger than the basis: "= 24 PC".
         var ratio = size.Value / basis;
         return ratio >= 1m
             ? $"= {InvoiceLineTransferService.FormatRatio(ratio)} {per.UomName}"
@@ -376,7 +375,7 @@ Enumerable.Empty<TransferUomInfo>();
     }
 
 
-    /// <summary>The unit's current price (from the table row; inactive units aren't listed there).</summary>
+    // The unit's current price (from the table row; inactive units aren't listed there).
     private string UnitPrice(TransferUomInfo u) =>
         Item?.Uoms.FirstOrDefault(r => string.Equals(r.UomName, u.UomName, StringComparison.OrdinalIgnoreCase))?.Price is
 decimal p
@@ -411,22 +410,19 @@ decimal p
                 return;
             }
 
-            // Not on any invoice: just delete. Inactive: it's already deactivated, so straight to moving.
+            // Not on any invoice: just delete.
             step = source.Lines == 0 ? Step.Delete : source.IsActive ? Step.Choose : Step.Move;
 
             if (source.Lines > 0)
             {
                 // Items mapped to the same company item first: they're the usual replacement.
-                // Only active items of the same sub distributor (the service filters by it, and the move checks it again).
                 targets = (await Transfer.GetTargetItemsAsync(source.SubDistributorId, source.SubdItemId))
                     .Where(t => t.SubDistributorId == source.SubDistributorId)
                     .OrderByDescending(t => t.CompanyItemId == source.CompanyItemId)
                     .ThenBy(t => t.Code, StringComparer.OrdinalIgnoreCase)
                     .ToList();
 
-                // Only real look-alikes: the same company item, or a similar name. Matching units alone (every item has
-                // a PC) says nothing about it being the same product. Best first: same company item, then most
-                // similar name, then fewest units to check.
+                // Only real look-alikes: the same company item, or a similar name.
                 suggestions = targets
                     .Select(t => (Item: t, ToCheck: ToCheck(t), Same: t.CompanyItemId == source.CompanyItemId,
                         Similar: InvoiceLineTransferService.NameSimilarity(source.Name, t.Name)))
@@ -439,7 +435,7 @@ decimal p
                     .Select(x => (x.Item, x.ToCheck))
                     .ToList();
                 showSearch = suggestions.Count == 0;
-                // Picked for the user only when it's surely the same product (same company item); otherwise they choose.
+                // Picked for the user only when it's surely the same product.
                 if (suggestions.FirstOrDefault() is { Item: var best } && best.CompanyItemId == source.CompanyItemId)
                     await SelectTargetAsync(best);
             }
@@ -495,7 +491,7 @@ decimal p
 
     private async Task RefreshPreviewAsync()
     {
-        // The last preview stays up while the new one loads (no flicker); cards show "Checking…" where it's stale.
+        // The last preview stays up while the new one loads.
         if (source is null || targetItem is null) { preview = null; return; }
         if (uomMap.Count == 0) { preview = null; return; }
 
@@ -525,7 +521,7 @@ decimal p
         });
     }
 
-    /// <summary>Always confirm first: where the lines go, how totals change, what gets deleted.</summary>
+    // Always confirm first: where the lines go, how totals change, what gets deleted.
     private void MoveClickedAsync()
     {
         if (CanMove && preview is not null) confirming = true;
@@ -562,7 +558,7 @@ decimal p
         confirmDeactivate = false;
     }
 
-    /// <summary>Runs an action with the buttons disabled; a returned message is shown as the error.</summary>
+    // Runs an action with the buttons disabled; a returned message is shown as the error.
     private async Task RunAsync(Func<Task<string?>> action)
     {
         busy = true;

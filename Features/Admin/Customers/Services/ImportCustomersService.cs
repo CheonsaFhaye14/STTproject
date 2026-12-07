@@ -54,7 +54,7 @@ public sealed class ImportCustomersService
         return lookup;
     }
 
-    // PHASE 1 — parse + validate directly from the uploaded Excel stream. No customers are created here.
+    // PHASE 1 — parse + validate directly from the uploaded Excel stream.
     public async Task<CustomerImportResult> PrepareFromExcelAsync(Stream excelStream, int subdistributorId, CancellationToken ct = default)
     {
         var result = new CustomerImportResult { SubDistributorId = subdistributorId };
@@ -150,9 +150,7 @@ public sealed class ImportCustomersService
                 ZipCode = zip
             };
 
-            // No subd code and the store name is just the customer name: treat as "no mapping",
-            // so it is never saved or checked against other customers' mappings.
-            // RawValues below still keep the original text for the error report.
+            // No subd code and the store name is just the customer name.
             if (SubdCustomerKey.IsRedundant(rowResult.SubdCustCode, rowResult.SubdCustName, rowResult.CustomerName))
             {
                 rowResult.SubdCustCode = string.Empty;
@@ -238,7 +236,6 @@ public sealed class ImportCustomersService
             }
 
             // Preview updates to the existing customer (same Subd and Customer Code).
-            // Read-only: nothing is saved until the user commits.
             if (!string.IsNullOrWhiteSpace(rowResult.CustomerCode))
             {
                 var existingGroup = await _customerService.GetCustomersByKeyAsync(
@@ -429,8 +426,7 @@ public sealed class ImportCustomersService
         // Exact duplicate rows within this batch reuse the first row's result.
         var createdByDupKey = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
-        // A customer is one row per (Subd, Customer Code). When several file rows create the same
-        // new customer with different subd mappings, the first row creates it and the rest add mappings.
+        // A customer is one row per (Subd, Customer Code).
         var createdByCustomerCode = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var row in validRows)
@@ -440,8 +436,7 @@ public sealed class ImportCustomersService
 
             try
             {
-                // Update the existing customer's details first, so rows that are "already imported"
-                // (which `continue` below) still get their details updated.
+                // Update the existing customer's details first.
                 if (row.DetailsUpdate is not null && !row.IsDuplicateInFile)
                     await _customerService.UpdateGroupDetailsAsync(
                         subdistributorId, row.CustomerCode, row.DetailsUpdate, userId);

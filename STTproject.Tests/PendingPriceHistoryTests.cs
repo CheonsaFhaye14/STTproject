@@ -2,7 +2,7 @@ using STTproject.Services;
 
 namespace STTproject.Tests
 {
-    /// <summary>Selection rules for the Map items price-history columns (perf step 2b).</summary>
+    // Selection rules for the Map items price-history columns (perf step 2b).
     public class PendingPriceHistoryTests
     {
         private static readonly DateTime Jan10 = new(2027, 1, 10);

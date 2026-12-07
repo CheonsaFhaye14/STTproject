@@ -1,20 +1,11 @@
 // Keyboard handling for the Add UOM window (AddUom.razor).
-//
-// Add a unit form (wire):
-//   Unit (AutoComplete)  --Enter-->  Conversion input        (handled in .NET via the AutoComplete's OnConfirmed)
-//   Conversion input     --Enter-->  "counted in" select     (only when the input isn't empty)
-//   "counted in" select  --Enter #1--> opens the list, #2 picks (inside the browser's list), #3 adds the unit
-//
-// Whole window while it is open (shortcuts / unshortcuts), wherever focus is, even on nothing:
-//   a unit being edited:   Enter saves it,   Esc cancels it,   Ctrl+S saves it
-//   nothing being edited:  Ctrl+S saves the window (Save changes),   Esc cancels the window
 
 const CONV_ID = "uom-add-conv";
 const BASIS_ID = "uom-add-basis";
 const BUTTON_ID = "uom-add-btn";
 const FORM_ID = "uom-add-form";
 
-/** Focuses the first input, select or button inside the element with this id. Returns false when there is none. */
+/* Focuses the first input, select or button inside the element with this id. */
 export function focusIn(id) {
   const el = document
     .getElementById(id)
@@ -25,7 +16,7 @@ export function focusIn(id) {
   return true;
 }
 
-/** Wires the add form's Enter-key flow once per form element. Safe to call on every render. */
+/* Wires the add form's Enter-key flow once per form element. */
 export function wire(rootId, dotnet) {
   const root = document.getElementById(rootId);
   if (!root || root.__uomKeys) return;
@@ -43,8 +34,7 @@ export function wire(rootId, dotnet) {
       return;
     }
 
-    // "Counted in" select: the first Enter opens the list. The Enter that picks a unit stays inside the browser's
-    // own list (it never reaches the page), so any Enter that reaches us after the list was opened adds the unit.
+    // "Counted in" select: the first Enter opens the list.
     if (t.tagName === "SELECT" && t.closest(`#${BASIS_ID}`)) {
       e.preventDefault();
       if (!t.dataset.uomStep) {
@@ -69,18 +59,18 @@ export function wire(rootId, dotnet) {
   });
 }
 
-// ── Window-wide shortcuts ─────────────────────────────────────────────────
+// Window-wide shortcuts
 
 let shortcutHandler = null;
 
-/** The unit card being edited, if any. */
+/* The unit card being edited, if any. */
 const editingCard = () => document.querySelector(".au .au-u.editing");
 
-/** An AutoComplete suggestion list is open: its own Esc / Enter handling comes first. */
+/* An AutoComplete suggestion list is open: its own Esc / Enter handling comes first. */
 const suggestionsOpen = () =>
   !!document.querySelector(".au .autocomplete-list");
 
-/** Leaving the focused field commits what was typed (its change event) before .NET reads it. */
+/* Leaving the focused field commits what was typed (its change event) before .NET reads it. */
 function commitFocused() {
   const a = document.activeElement;
   if (
@@ -102,7 +92,7 @@ async function saveEdit(dotnet) {
   if (!saved && was?.isConnected) was.focus(); // errors show under the fields; carry on typing
 }
 
-/** Turns the window shortcuts on (once). Called while the Add UOM window is open. */
+/* Turns the window shortcuts on (once). */
 export function shortcuts(dotnet) {
   if (shortcutHandler) return;
 
@@ -112,7 +102,7 @@ export function shortcuts(dotnet) {
     const editing = editingCard();
     const key = e.key;
 
-    // Ctrl+S / Cmd+S: save the unit being edited, else the whole window. Never the browser's "save page".
+    // Ctrl+S / Cmd+S: save the unit being edited, else the whole window.
     if ((e.ctrlKey || e.metaKey) && !e.altKey && key.toLowerCase() === "s") {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -134,8 +124,7 @@ export function shortcuts(dotnet) {
       return;
     }
 
-    // Enter saves the unit being edited — from its fields or from nowhere in particular (focus on the page).
-    // Enter in the add form keeps the add flow, and Enter on a button keeps the button's own click.
+    // Enter saves the unit being edited.
     if (key === "Enter" && editing && !e.shiftKey) {
       if (
         t?.closest(`#${FORM_ID}`) ||
@@ -154,7 +143,7 @@ export function shortcuts(dotnet) {
   window.addEventListener("keydown", shortcutHandler, true);
 }
 
-/** Turns the window shortcuts off (window closed). */
+/* Turns the window shortcuts off (window closed). */
 export function unshortcuts() {
   if (!shortcutHandler) return;
   window.removeEventListener("keydown", shortcutHandler, true);

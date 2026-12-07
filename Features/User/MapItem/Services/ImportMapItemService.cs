@@ -147,8 +147,7 @@ public sealed class ImportMapItemService
 
 		var isAdmin = await IsAdminAsync(context, currentUserId, cancellationToken);
 
-		// Get subdistributor mapping — admins see all active subdistributors,
-		// non-admins only see the ones they encoded themselves.
+		// Get subdistributor mapping.
 		var subdDistributorsQuery = context.SubDistributors
 			.AsNoTracking()
 			.Where(s => s.IsActive);
@@ -249,7 +248,7 @@ public sealed class ImportMapItemService
 			var rowErrors = ValidateGroupConsistency(groupRows, groupWarnings);
 			MergeRowErrors(rowErrors, groupRows, crossGroupIdentityErrors);
 
-			// A unit counted in itself (PC = 2 PC) can't be worked out: block it so the preview and the save can't disagree.
+			// A unit counted in itself (PC = 2 PC) can't be worked out.
 			foreach (var selfRow in groupRows.Where(r => r.Conversion is not null && r.Conversion != 1
 														 && !string.IsNullOrWhiteSpace(r.ConversionBasedOn)
 														 && Normalize(r.ConversionBasedOn) == Normalize(r.UOM)))
@@ -291,8 +290,7 @@ public sealed class ImportMapItemService
 				continue;
 			}
 
-			// A company item without a Stock UOM (e.g. free goods) needs no stock UOM and is priced at 0.
-			// Prices are not imported any more: each UOM is the company stock price × conversion.
+			// A company item without a Stock UOM.
 			var requiresStock = !string.IsNullOrWhiteSpace(companyItem.StockUomName);
 
 			var subdDistributorKey = (
@@ -315,11 +313,9 @@ public sealed class ImportMapItemService
 				}
 			}
 
-			// File conversions are piece counts. The company stock UOM row gives the pieces per stock UOM,
-			// and every conversion is stored as pieces ÷ that (stock UOM = 1).
+			// File conversions are piece counts.
 			bool IsStock(string? uom) => uomMatcher.IsStockUom(subdDistributor.SubDistributorId, uom, companyItem.StockUomName);
-			// When the company stock UOM is a piece, a stock-named row of more than 1 piece is the subd's bundle
-			// (buy 1 take 1: PC = 2 pieces), not the stock UOM.
+			// When the company stock UOM is a piece, a stock-named row of more than 1 piece is the subd's bundle.
 			var stockIsPiece = StockUomSuggester.Canon(companyItem.StockUomName) == "PIECE";
 			bool IsStockRow(ImportedMapItemRow r) => IsStock(r.UOM) && (!stockIsPiece || r.Conversion is null || r.Conversion == 1);
 			var stock = ResolveStockUom(groupRows, companyItem.StockUomName, IsStock, rowErrors, groupWarnings,
@@ -490,8 +486,7 @@ public sealed class ImportMapItemService
 
 		var isAdmin = await IsAdminAsync(context, currentUserId, cancellationToken);
 
-		// Get all subdistributors for mapping — admins see all active subdistributors,
-		// non-admins only see the ones they encoded themselves.
+		// Get all subdistributors for mapping.
 		var subdDistributorsQuery = context.SubDistributors
 			.AsNoTracking()
 			.Where(s => s.IsActive);
@@ -509,10 +504,7 @@ public sealed class ImportMapItemService
 			.Where(ci => ci.IsActive)
 			.ToDictionaryAsync(ci => Normalize(ci.ItemCode), cancellationToken);
 
-		// Group by SubDistributor + SubdItemCode + CompanyItemCode + ItemName (description)
-		// to create SubdItems with their UOMs. Including ItemName here is what keeps two
-		// rows with the same code/company but a different description as separate SubdItems
-		// — each gets its own SubdItemId, so their UOM rows never collide or get merged.
+		// Group by SubDistributor + SubdItemCode + CompanyItemCode + ItemName.
 		var groupedBySubdItem = rows
 			.GroupBy(r => new
 			{
@@ -588,7 +580,7 @@ public sealed class ImportMapItemService
 				{
 					if (stockIsPieceUom)
 					{
-						stockPieces = 1m;                          // stock UOM is a piece: piece counts already are stock units (no row needed)
+						stockPieces = 1m;  // stock UOM is a piece: piece counts already are stock units (no row needed)
 					}
 					else if (stockRow is not null)
 					{
@@ -615,8 +607,7 @@ public sealed class ImportMapItemService
 						continue;   // blocked at Check File; never saved without a conversion
 					}
 
-					// Only the one row used as the stock UOM is 1. Another stock-named row (e.g. Pack 66 next to PK 33,
-					// a buy 1 take 1 bundle) keeps its own size: 66 ÷ 33 = 2 PK.
+					// Only the one row used as the stock UOM is 1. Another stock-named row.
 					var isStockRow = requiresStock && ReferenceEquals(row, stockRow);
 					uomEntries[CanonicalizeUomName(row.UomName)] = new UomEntry
 					{
@@ -757,7 +748,7 @@ public sealed class ImportMapItemService
 					conversion = parsedConversion;
 				}
 			}
-			// Price is no longer used (prices come from the company price); an old template's column is simply ignored.
+			// Price is no longer used (prices come from the company price).
 			decimal? price = null;
 
 			var rawValues = headers.ToDictionary(
@@ -851,7 +842,7 @@ public sealed class ImportMapItemService
 				continue;
 			}
 
-			// Optional column. "Stock UOM", "stock_uom" and "StockUom" all land here.
+			// Optional column.
 			if (header.Replace(" ", "").Replace("_", "") is "stockuom" or "stockunit" or "stockuomname")
 			{
 				headers.TryAdd("StockUom", cell.Address.ColumnNumber);
@@ -963,7 +954,7 @@ public sealed class ImportMapItemService
 			var groupRowsList = group.OrderBy(row => row.RowNumber).ToList();
 			var first = groupRowsList[0];
 
-			var isFullDuplicate = true;   // prices are no longer imported, so same UOM + conversion is a plain duplicate
+			var isFullDuplicate = true;  // prices are no longer imported, so same UOM + conversion is a plain duplicate
 
 			var rowNumbers = FormatRowNumbers(groupRowsList.Select(r => r.RowNumber));
 
@@ -1024,8 +1015,6 @@ public sealed class ImportMapItemService
 	}
 
 	// The company price this sub-distributor's stock price is compared with.
-	// Same rule as the Add UOM modal: KCPI items with Regional and National prices use the price list
-	// assigned to the sub-distributor; everything else uses the single stock price.
 	private static (decimal? Price, string? Label) ResolveApplicablePrice(CompanyItem ci, string? priceListType)
 	{
 		var structure = PricingStructureResolver.Resolve(ci.StockPrice, ci.StockPriceRegional, ci.StockPriceNational);
@@ -1039,11 +1028,7 @@ public sealed class ImportMapItemService
 		};
 	}
 
-	/// <summary>
-	/// The item's stock UOM is always the company stock UOM, found by name (CS = CASE and so on). Its row's conversion
-	/// (a piece count) is the number every other conversion is divided by. A company stock UOM that is a piece needs no row.
-	/// A "Stock UOM" column in the file is only checked against it.
-	/// </summary>
+	// The item's stock UOM is always the company stock UOM, found by name (CS = CASE and so on).
 	private static (string? Name, StockUomSource Source, string? Reason, decimal? StockPieces) ResolveStockUom(
 		List<ImportedMapItemRow> groupRows,
 		string? companyStockUomName,
@@ -1093,8 +1078,7 @@ public sealed class ImportMapItemService
 				$"The Stock UOM column ('{fileValue}') is ignored: conversions are always based on the company stock UOM '{companyStock}'.");
 		}
 
-		// Company stock UOM is a piece: the file's piece counts already are stock units, so no stock row is needed,
-		// and a stock-named row of more than 1 piece is saved as a bundle (PC = 2 pieces → PC ×2).
+		// Company stock UOM is a piece.
 		if (stockCanon == "PIECE")
 		{
 			foreach (var bundle in groupRows.Where(r => !string.IsNullOrWhiteSpace(r.UOM) && isStock(r.UOM) && r.Conversion is > 1))
@@ -1201,7 +1185,7 @@ public sealed class ImportMapItemService
 
 			foreach (var row in rowsList)
 			{
-				// A 1 with no basis (or counted in itself) is the base unit; a 1 counted in another unit follows that unit.
+				// A 1 with no basis (or counted in itself) is the base unit.
 				if (!row.Conversion.HasValue
 					|| (row.Conversion == 1 && (string.IsNullOrWhiteSpace(row.ConversionBasedOn)
 												|| Normalize(row.ConversionBasedOn) == Normalize(row.UOM))))
@@ -1245,57 +1229,6 @@ public sealed class ImportMapItemService
 		}
 
 		return int.TryParse(cell.GetString().Trim(), NumberStyles.Integer, CultureInfo.CurrentCulture, out value);
-	}
-
-	private static bool TryGetDecimal(IXLCell cell, out decimal value)
-	{
-		if (cell.DataType == XLDataType.Number)
-		{
-			value = (decimal)cell.GetDouble();
-			return true;
-		}
-
-		if (decimal.TryParse(cell.GetString().Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out value))
-		{
-			return true;
-		}
-
-		return decimal.TryParse(cell.GetString().Trim(), NumberStyles.Number, CultureInfo.CurrentCulture, out value);
-	}
-
-	private static bool TryGetDateOnly(IXLCell cell, out DateOnly date)
-	{
-		if (cell.DataType == XLDataType.DateTime)
-		{
-			date = DateOnly.FromDateTime(cell.GetDateTime());
-			return true;
-		}
-
-		if (cell.TryGetValue<DateTime>(out var dateTime))
-		{
-			date = DateOnly.FromDateTime(dateTime);
-			return true;
-		}
-
-		var text = cell.GetString().Trim();
-		if (DateOnly.TryParse(text, CultureInfo.CurrentCulture, DateTimeStyles.AllowWhiteSpaces, out date))
-		{
-			return true;
-		}
-
-		if (DateOnly.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out date))
-		{
-			return true;
-		}
-
-		if (DateTime.TryParse(text, CultureInfo.CurrentCulture, DateTimeStyles.AllowWhiteSpaces, out dateTime))
-		{
-			date = DateOnly.FromDateTime(dateTime);
-			return true;
-		}
-
-		date = default;
-		return false;
 	}
 
 	private static string Normalize(string value)

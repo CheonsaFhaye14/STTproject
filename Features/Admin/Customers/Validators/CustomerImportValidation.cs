@@ -2,9 +2,7 @@ using STTproject.Features.Admin.Customers.DTOs;
 
 namespace STTproject.Features.Admin.Customers.Services
 {
-    // ExactDuplicate   nothing new: the customer already has this mapping (or the row has none)
-    // AddMapping       the customer exists; the mapping is new and will be added to it
-    // MappingConflict  the mapping belongs to a different customer in this subdistributor (row can't be saved)
+    // ExactDuplicate nothing new.
     public enum ImportDuplicateOutcome { None, ExactDuplicate, AddMapping, MappingConflict }
 
     public sealed record ImportDuplicateResult(ImportDuplicateOutcome Outcome, int? ExistingCustomerId, string? IssueMessage);

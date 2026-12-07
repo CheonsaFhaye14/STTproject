@@ -10,7 +10,6 @@ namespace STTproject.Features.Admin.PriceIncrease.Services
     public class AdminPriceIncreaseService : IAdminPriceIncreaseService
     {
         private readonly IDbContextFactory<EntrielContext> _dbFactory;
-        private readonly IConfiguration _config;
 
         private static readonly TimeZoneInfo PhTimeZone =
             TimeZoneInfo.FindSystemTimeZoneById(
@@ -19,10 +18,9 @@ namespace STTproject.Features.Admin.PriceIncrease.Services
         private static DateTime NowPh() =>
             TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, PhTimeZone);
 
-        public AdminPriceIncreaseService(IDbContextFactory<EntrielContext> dbFactory, IConfiguration config)
+        public AdminPriceIncreaseService(IDbContextFactory<EntrielContext> dbFactory)
         {
             _dbFactory = dbFactory;
-            _config = config;
         }
 
         public async Task<string?> GetUserNameByIdAsync(int? userId)
@@ -260,10 +258,7 @@ namespace STTproject.Features.Admin.PriceIncrease.Services
             return (items, total);
         }
 
-        /// <summary>
-        /// "By company item" view: one row per company item that has price changes, filtered and sorted in the
-        /// database. Status filter keeps items that have at least one change with that status.
-        /// </summary>
+        // "By company item" view: one row per item with price changes.
         public async Task<(IEnumerable<CompanyItemPriceSummaryDto> Items, int TotalCount)> GetCompanyItemSummaryPagedAsync(
             int page, int pageSize, string? search, string? status, string? principal,
             string? sortColumn = "CreatedDate", bool sortAscending = false)
@@ -357,7 +352,7 @@ namespace STTproject.Features.Admin.PriceIncrease.Services
                 .FirstOrDefaultAsync();
         }
 
-        /// <summary>Every price change of one company item, newest first (all price lists).</summary>
+        // Every price change of one company item, newest first (all price lists).
         public async Task<IReadOnlyList<PriceIncreaseTableListDto>> GetCompanyItemHistoryAsync(int companyItemId)
         {
             await using var db = _dbFactory.CreateDbContext();
@@ -388,10 +383,7 @@ namespace STTproject.Features.Admin.PriceIncrease.Services
                 .ToListAsync();
         }
 
-        /// <summary>
-        /// What a price change means per sub-item UOM: old/new price = the change's old/new company price ×
-        /// conversion, for the sub-items on that price list. Worked out live (UOM prices are not stored).
-        /// </summary>
+        // What a price change means per sub-item UOM.
         public async Task<IReadOnlyList<PriceIncreaseViewDto>> GetCascadedUomDetailsAsync(int companyItemPriceHistoryId)
         {
             await using var db = _dbFactory.CreateDbContext();
@@ -621,8 +613,7 @@ namespace STTproject.Features.Admin.PriceIncrease.Services
                     break;
             }
 
-            // Only the company price is scheduled. UOM prices are company price × conversion, worked out when
-            // invoices are priced, so there is no UOM history to write.
+            // Only the company price is scheduled.
             var connection = (SqlConnection)db.Database.GetDbConnection();
             var wasClosed = connection.State != ConnectionState.Open;
 
@@ -683,7 +674,7 @@ namespace STTproject.Features.Admin.PriceIncrease.Services
                             Value = (object?)line.PriceListType ?? DBNull.Value
                         });
 
-                    // @UomOverrides (table-valued) is left out: it is optional and ignored by the procedure.
+                    // @UomOverrides is left out: optional, and the procedure ignores it.
 
                     await cmd.ExecuteNonQueryAsync();
                 }
@@ -780,11 +771,7 @@ namespace STTproject.Features.Admin.PriceIncrease.Services
                     && h.EffectivityDate < end);
         }
 
-        /// <summary>
-        /// Edits a price change, pending or applied (admin). The item's price chain for that price list is rebuilt
-        /// afterwards (each row's old price = the previous row's new price) and the company item's current price is
-        /// re-synced to the latest applied row. Moving an applied row into the future makes it pending again.
-        /// </summary>
+        // Edits a price change, pending or applied (admin).
         public async Task<(bool success, string? error)> UpdatePriceChangeAsync(
             int companyItemPriceHistoryId, decimal priceIncreaseAmount, DateTime effectivityDate, int? updatedBy)
         {
@@ -843,12 +830,12 @@ namespace STTproject.Features.Admin.PriceIncrease.Services
             }
         }
 
-        /// <summary>Kept for callers of the old name.</summary>
+        // Kept for callers of the old name.
         public Task<(bool success, string? error)> UpdatePendingIncreaseAsync(
             int companyItemPriceHistoryId, decimal priceIncreaseAmount, DateTime effectivityDate, int? updatedBy) =>
             UpdatePriceChangeAsync(companyItemPriceHistoryId, priceIncreaseAmount, effectivityDate, updatedBy);
 
-        /// <summary>Invoice lines priced from this price change (they keep their amount until recalculated).</summary>
+        // Invoice lines priced from this price change (they keep their amount until recalculated).
         public async Task<int> CountInvoiceLinesUsingAsync(int companyItemPriceHistoryId)
         {
             await using var db = _dbFactory.CreateDbContext();
@@ -856,7 +843,7 @@ namespace STTproject.Features.Admin.PriceIncrease.Services
                 .CountAsync(i => i.CompanyItemPriceHistoryId == companyItemPriceHistoryId);
         }
 
-        /// <summary>The price before the item's first change on this price list (the start of the chain).</summary>
+        // The price before the item's first change on this price list (the start of the chain).
         private static async Task<decimal?> ChainBasePriceAsync(EntrielContext db, int companyItemId, string? priceListType)
         {
             return await db.CompanyItemPriceHistories
@@ -867,11 +854,7 @@ namespace STTproject.Features.Admin.PriceIncrease.Services
                 .FirstOrDefaultAsync();
         }
 
-        /// <summary>
-        /// Rebuilds OldPrice/NewPrice for every change of the item on this price list, in date order, from
-        /// <paramref name="basePrice"/>; then sets the company item's price for that list to the latest applied
-        /// change (or the base price when none is applied). Returns an error message, or null.
-        /// </summary>
+        // Rebuilds OldPrice/NewPrice for every change of the item on this price list, in date order, from basePrice.
         private async Task<string?> RechainAsync(EntrielContext db, int companyItemId, string? priceListType,
             decimal? basePrice, int? updatedBy)
         {
@@ -912,10 +895,7 @@ namespace STTproject.Features.Admin.PriceIncrease.Services
             return null;
         }
 
-        /// <summary>
-        /// Every active UOM of the company item's sub-items, priced from the company price: price = stock price for
-        /// the sub-distributor's price list × conversion (conversions are relative to the stock UOM).
-        /// </summary>
+        // Every active UOM of the company item's sub-items, priced from the company price.
         public async Task<IReadOnlyList<CompanyItemUomPriceDto>> GetUomPricesByCompanyItemIdAsync(
             int companyItemId, string? priceListType = null)
         {
@@ -987,11 +967,7 @@ namespace STTproject.Features.Admin.PriceIncrease.Services
                 .ToList();
         }
 
-        /// <summary>
-        /// Deletes a price change, pending or applied (admin). Invoice lines priced from it are moved to the change in
-        /// effect before it (their amounts stay until the invoices are recalculated). The chain is rebuilt and the
-        /// company item's current price re-synced. Old UOM history rows linked to it are removed too.
-        /// </summary>
+        // Deletes a price change, pending or applied (admin).
         public async Task<(bool success, string? error)> DeletePriceChangeAsync(int companyItemPriceHistoryId, int? updatedBy = null)
         {
             await using var db = _dbFactory.CreateDbContext();
@@ -1043,7 +1019,7 @@ namespace STTproject.Features.Admin.PriceIncrease.Services
             }
         }
 
-        /// <summary>Kept for callers of the old name.</summary>
+        // Kept for callers of the old name.
         public Task<(bool success, string? error)> CancelPendingIncreaseAsync(int companyItemPriceHistoryId) =>
             DeletePriceChangeAsync(companyItemPriceHistoryId);
     }

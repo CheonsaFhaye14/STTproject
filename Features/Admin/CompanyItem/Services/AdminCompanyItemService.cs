@@ -7,7 +7,6 @@ namespace STTproject.Features.Admin.CompanyItem.Services
     public class AdminCompanyItemService : IAdminCompanyItemService
     {
         private readonly IDbContextFactory<EntrielContext> _dbFactory;
-        private readonly IConfiguration _config;
         private static readonly TimeZoneInfo PhTimeZone =
             TimeZoneInfo.FindSystemTimeZoneById(
                 OperatingSystem.IsWindows() ? "Singapore Standard Time" : "Asia/Manila");
@@ -15,10 +14,9 @@ namespace STTproject.Features.Admin.CompanyItem.Services
         private static DateTime NowPh() =>
             TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, PhTimeZone);
 
-        public AdminCompanyItemService(IDbContextFactory<EntrielContext> dbFactory, IConfiguration config)
+        public AdminCompanyItemService(IDbContextFactory<EntrielContext> dbFactory)
         {
             _dbFactory = dbFactory;
-            _config = config;
         }
 
         public async Task<string?> GetUserNameByIdAsync(int? userId)
@@ -61,8 +59,7 @@ namespace STTproject.Features.Admin.CompanyItem.Services
             db.CompanyItems.Add(entity);
             await db.SaveChangesAsync(cancellationToken); // history rows need the new id
 
-            // Invoices are priced from CompanyItemPriceHistory, so the stock price is also stored as the
-            // starting history row. It is dated early so it covers every invoice before the first price change.
+            // Invoices are priced from CompanyItemPriceHistory.
             var effective = CompanyItemPriceHistoryDto.StartingPriceDate;
 
             void AddStart(string? type, decimal? price)
@@ -123,7 +120,7 @@ namespace STTproject.Features.Admin.CompanyItem.Services
             if (!string.IsNullOrWhiteSpace(dto.StockUomName) &&
                 !string.Equals(dto.StockUomName.Trim(), entity.StockUomName?.Trim(), StringComparison.OrdinalIgnoreCase))
             {
-                // A blank stock UOM can always be filled (import backfill); a set one only changes while nothing is mapped.
+                // A blank stock UOM can always be filled.
                 var canChange = string.IsNullOrWhiteSpace(entity.StockUomName) ||
                     !await db.SubdItems.AnyAsync(si => si.CompanyItemId == entity.CompanyItemId);
                 if (canChange) entity.StockUomName = dto.StockUomName.Trim();
@@ -455,14 +452,6 @@ namespace STTproject.Features.Admin.CompanyItem.Services
         }
 
         // Writes historical / scheduled prices for ONE item in a single transaction.
-        //  - Rows dated today or earlier are recorded as already applied.
-        //  - Rows dated in the future are recorded as NOT applied, so the scheduled-price
-        //    worker applies them on their date instead of them taking effect now.
-        //  - The Old/New/Amount chain is rebuilt in date order for each price list.
-        //  - The item's current price only changes when a file row is the newest applied price.
-        //  - Re-running the same file inserts nothing (same date + same price is skipped).
-        //  - A different price on a date that is already recorded, or a pending scheduled
-        //    change on the same price list, cancels the whole item (nothing is saved).
         public async Task<HistoricalPriceApplyResult> ApplyHistoricalPricesAsync(
             int companyItemId, IReadOnlyList<HistoricalPriceRow> entries, int userId,
             CancellationToken cancellationToken = default)
@@ -491,9 +480,7 @@ namespace STTproject.Features.Admin.CompanyItem.Services
             return result;
         }
 
-        // Creates a company item that does not exist yet AND writes its prices in ONE transaction,
-        // so a failed price insert never leaves a half-configured item behind. The item's current
-        // price comes from the newest price dated today or earlier; later dates stay scheduled.
+        // Creates a company item that does not exist yet AND writes its prices in ONE transaction.
         public async Task<(HistoricalPriceApplyResult Result, int? CompanyItemId)> CreateItemWithHistoricalPricesAsync(
             CompanyItemCreateDto dto, IReadOnlyList<HistoricalPriceRow> entries, int userId,
             CancellationToken cancellationToken = default)
@@ -528,7 +515,7 @@ namespace STTproject.Features.Admin.CompanyItem.Services
             return (result, item.CompanyItemId);
         }
 
-        // Shared by both methods above. Adds the price rows and moves the item's live price; the caller saves.
+        // Shared by both methods above.
         private static HistoricalPriceApplyResult ApplyHistoricalCore(
             EntrielContext db, Data.CompanyItem item, List<Data.CompanyItemPriceHistory> history,
             IReadOnlyList<HistoricalPriceRow> entries, int userId)
@@ -584,8 +571,7 @@ namespace STTproject.Features.Admin.CompanyItem.Services
                     inserted++;
                 }
 
-                // Rebuild Old / Amount in date order. Only imported rows, and the existing row that
-                // directly follows an imported one, are touched; other existing rows stay as they are.
+                // Rebuild Old / Amount in date order.
                 var ordered = timeline.OrderBy(t => t.Row.EffectivityDate).ToList();
                 decimal previous = 0m;
 

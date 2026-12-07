@@ -1,6 +1,6 @@
 namespace STTproject.Features.Admin.PriceIncrease.DTOs
 {
-    /// <summary>UOM prices follow the company price: UOM price = stock price × conversion (stock UOM = 1).</summary>
+    // UOM prices follow the company price: UOM price = stock price × conversion (stock UOM = 1).
     public static class UomPriceCalculator
     {
         public static decimal? Increase(decimal amount, decimal? uomConversion) =>

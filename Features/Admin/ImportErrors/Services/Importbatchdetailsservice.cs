@@ -6,7 +6,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
 {
     public interface IImportBatchDetailsService
     {
-        /// <summary>Null when the batch doesn't exist.</summary>
+        // Null when the batch doesn't exist.
         Task<ImportBatchDetailsDto?> GetAsync(int importBatchId, CancellationToken ct = default);
     }
 

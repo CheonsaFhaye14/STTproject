@@ -1,6 +1,4 @@
-/* Import file details page. Same warm palette as ImportErrors.razor.css and Importerrordetails.razor.css.
-   Layout classes (clt-page, clt-layout, clt-sidebar, clt-table-card, clt-table, ...) come from Table.css,
-   so this page looks like the Import Errors list. */
+/* Import file details page. */
 
 .ibd-page { display: flex; flex-direction: column; gap: 12px; }
 

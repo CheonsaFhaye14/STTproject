@@ -32,49 +32,36 @@ public partial class SubdItemTable
     [Parameter] public EventCallback OnClearCompanyItemFilter { get; set; }
     [Parameter] public EventCallback<int> OnMapCompanyItemRequested { get; set; }
     [Parameter] public HashSet<int> CompanyItemsWithStockUom { get; set; } = new();
-    /// <summary>Reactivates a deactivated item (listed under "Inactive items").</summary>
+    // Reactivates a deactivated item (listed under "Inactive items").
     [Parameter] public EventCallback<MapSubDistributorItemRow> OnReactivateItem { get; set; }
 
     private bool CompanyRequiresStockUom(MapSubDistributorItemRow item) =>
         CompanyItemsWithStockUom.Contains(item.CompanyItemId) || !string.IsNullOrWhiteSpace(item.CompanyStockUomName);
 
-    /// <summary>The company stock UOM isn't one of the item's rows. That's fine: it is always 1.</summary>
-    private bool StockUomImplicit(MapSubDistributorItemRow item) =>
-        CompanyRequiresStockUom(item)
-        && !string.IsNullOrWhiteSpace(item.CompanyStockUomName)
-        && !item.Uoms.Any(u => IsStockRow(item, u));
-
-    /// <summary>
-    /// Older saves can hold 0.9999996 for 1 (12 × 0.0833333). Snapped the same way as the Add UOM window, so a
-    /// near-whole value is read as the whole number it was meant to be.
-    /// </summary>
+    // Older saves can hold 0.9999996 for 1 (12 × 0.0833333).
     private static decimal? Snapped(decimal? conversion) =>
         conversion is decimal c && c > 0
             ? STTproject.Features.User.MapItem.Components.Modals.AddUom.SnapConversion(c)
             : conversion;
 
-    /// <summary>
-    /// The unit is the company stock UOM: flagged so by the service, or stock-named (CS = Case, …) at conversion 1.
-    /// The second check catches rows whose saved 1 drifted, which the service's exact check misses.
-    /// </summary>
+    // The unit is the company stock UOM.
     private static bool IsStockRow(MapSubDistributorItemRow item, MapSubDistributorUomRow u) =>
         u.IsStockUom
         || (!string.IsNullOrWhiteSpace(item.CompanyStockUomName)
             && StockUomSuggester.Canon(u.UomName) == StockUomSuggester.Canon(item.CompanyStockUomName)
             && Snapped(u.ConversionToBase) == 1m);
 
-    /// <summary>Priced units without a conversion can't be priced.</summary>
+    // Priced units without a conversion can't be priced.
     private bool HasMissingConversion(MapSubDistributorItemRow item) =>
         CompanyRequiresStockUom(item) && item.Uoms.Any(u => u.ConversionToBase is not > 0);
-    /// <summary>The company item has a price but some unit can't show one (no company price to multiply).</summary>
+    // The company item has a price but some unit can't show one (no company price to multiply).
     private bool HasMissingPrice(MapSubDistributorItemRow item) =>
         CompanyRequiresStockUom(item) && item.Uoms.Any(u => u.ConversionToBase is > 0 && u.Price is null);
 
-    /// <summary>The company item has no stock UOM, so its units are priced at 0.</summary>
+    // The company item has no stock UOM, so its units are priced at 0.
     private bool IsFreeItem(MapSubDistributorItemRow item) => !CompanyRequiresStockUom(item);
 
-    // ── Quick "check" filter: rows an admin may need to fix ──
-    // Inactive: deactivated items, kept because invoices use them. Every other choice lists active items only.
+    // Quick "check" filter: rows an admin may need to fix Inactive.
     private enum CheckFilter { All, NoConversion, NoPrice, Free, InactiveUom, Inactive }
     private CheckFilter ActiveCheck { get; set; } = CheckFilter.All;
 
@@ -108,9 +95,7 @@ public partial class SubdItemTable
     private SubItemSortColumn SortColumn { get; set; } = SubItemSortColumn.SubItemCode;
     private bool SortAscending { get; set; } = true;
 
-    // Matches "Label - Value" pairs directly against the raw string instead of
-    // splitting on every comma — values can contain thousand-separator commas
-    // (e.g. "CS - 1,013.62"), which a naive Split(',') would break apart.
+    // Matches "Label - Value" pairs directly against the raw string.
     private static readonly System.Text.RegularExpressions.Regex UomEntryPattern =
         new(@"([A-Za-z]+)\s*-\s*([\d,]+\.\d+)", System.Text.RegularExpressions.RegexOptions.Compiled);
 
@@ -144,7 +129,6 @@ public partial class SubdItemTable
         RefreshFilteredItems();
     }
 
-    private IEnumerable<MapSubDistributorItemRow> FilteredSubdItems => ApplySort(SubdItems.Where(MatchesSearch).Where(MatchesCheck));
     private List<MapSubDistributorItemRow> _filteredSubdItems = new();
     private void RefreshFilteredItems()
     {
@@ -235,18 +219,6 @@ public partial class SubdItemTable
         }
     }
 
-    private async Task ClearFilterAsync()
-    {
-        if (SelectedCompanyItemIdForFilterChanged.HasDelegate)
-        {
-            await SelectedCompanyItemIdForFilterChanged.InvokeAsync(null);
-        }
-
-        if (OnClearCompanyItemFilter.HasDelegate)
-        {
-            await OnClearCompanyItemFilter.InvokeAsync();
-        }
-    }
     private int CurrentPage { get; set; } = 1;
     private const int PageSize = 50;
 
@@ -318,13 +290,10 @@ public partial class SubdItemTable
         return !string.IsNullOrEmpty(value) && value.Contains(search, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>One line of the UOM cell: name, size in stock units, price.</summary>
+    // One line of the UOM cell: name, size in stock units, price.
     private sealed record UomLine(string Name, string Conversion, string Price, string Kind, string Tooltip);
 
-    /// <summary>
-    /// The item's units as small lines: the stock UOM first (a dashed line when the item has no row for it, it is
-    /// always 1), then the rest by size. A stock-named unit at another size is a bundle (e.g. buy 1 take 1: PK = 2 PK).
-    /// </summary>
+    // The item's units as small lines.
     private static List<UomLine> UomLines(MapSubDistributorItemRow item)
     {
         var stock = item.CompanyStockUomName?.Trim();
@@ -372,24 +341,4 @@ public partial class SubdItemTable
 
         return lines;
     }
-
-    // Conversions are relative to the company stock UOM (stock UOM = 1).
-    private static string GetUomTooltip(MapSubDistributorItemRow item, MapSubDistributorUomRow entry)
-    {
-        var stock = item.CompanyStockUomName?.Trim();
-
-        if (IsStockRow(item, entry))
-            return $"Company stock UOM ({stock}) · conversion 1";
-
-        if (string.IsNullOrWhiteSpace(stock))
-            return "Free item: no stock UOM, priced at 0";
-
-        if (Snapped(entry.ConversionToBase) is not decimal c || c <= 0)
-            return "No conversion: this unit can't be priced";
-
-        return $"1 {entry.UomName} = {FormatConversion(c)} {stock}";
-    }
-
-    private static string FormatConversion(decimal value) =>
-        value == Math.Round(value) ? value.ToString("N0") : value.ToString("0.######");
 }

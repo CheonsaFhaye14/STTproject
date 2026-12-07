@@ -48,8 +48,7 @@ public class DownloadTemplateService
             worksheet.Cell(1, 7).Value = "UOM";
             worksheet.Cell(1, 8).Value = "ConversionBasedOn";
             worksheet.Cell(1, 9).Value = "Conversion";
-            // Read-only reference: the unit the company price is per. Prices come from the company price, so there is
-            // no Price column; the import ignores this column too.
+            // Read-only reference: the unit the company price is per.
             worksheet.Cell(1, 10).Value = "CompanyStockUom";
 
             // Extra unlocked cells for user scratch space; the import parser ignores these columns.
@@ -92,7 +91,7 @@ public class DownloadTemplateService
                     worksheet.Cell(currentRow, 4).Value = item.CompanyItemName;
                     worksheet.Cell(currentRow, 4).Style.Fill.BackgroundColor = ClosedXML.Excel.XLColor.LightGray;
 
-                    // Empty unlocked columns for user to fill in: SubdItemCode .. Conversion (cols 5-9)
+                    // Empty unlocked columns for user to fill in: SubdItemCode ..
                     for (int col = 5; col <= 9; col++)
                     {
                         worksheet.Cell(currentRow, col);
@@ -197,7 +196,6 @@ public class DownloadTemplateService
         worksheet.Cell(row, 9).Style.Protection.Locked = false;
 
         // The item's first row starts with the company stock UOM in the UOM column: fill in its piece count.
-        // Column J repeats the company stock UOM on every row as a locked reference.
         worksheet.Cell(row, 10).Value = item.CompanyStockUom;
         worksheet.Cell(row, 10).Style.Fill.BackgroundColor = ClosedXML.Excel.XLColor.LightGray;
         worksheet.Cell(row, 10).Style.Protection.Locked = true;

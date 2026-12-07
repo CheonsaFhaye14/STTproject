@@ -10,16 +10,10 @@ using STTproject.Shared.Components.Forms;
 
 namespace STTproject.Features.User.MapItem.Components.Modals;
 
-/// <summary>
-/// Units of measure for one subd item.
-///
-/// Conversions are stored relative to the company item's stock UOM (stock UOM = 1, PC of a 12-piece case = 0.0833333333),
-/// the same as ItemsUom.ConversionToBase. They can be shown per stock UOM or per piece. Prices are not entered here:
-/// each one is the company stock price × conversion, shown for reference only.
-/// </summary>
+// Units of measure for one subd item.
 public partial class AddUom : IDisposable
 {
-    /// <summary>Name used for the piece unit (the page passes "Piece").</summary>
+    // Name used for the piece unit (the page passes "Piece").
     [Parameter] public string BaseUomName { get; set; } = "PC";
     [Parameter] public HashSet<string> InUseUomNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     [Parameter] public bool ShowAddUomModal { get; set; }
@@ -31,17 +25,17 @@ public partial class AddUom : IDisposable
     [Parameter] public EventCallback OnCancel { get; set; }
     [Parameter] public int? CompanyItemId { get; set; }
     [Parameter] public string? CompanyStockUomName { get; set; }
-    /// <summary>Matches unit names to the company stock UOM (built-in spellings + this subd's UOM synonyms).</summary>
+    // Matches unit names to the company stock UOM (built-in spellings + this subd's UOM synonyms).
     [Parameter] public UomNameMatcher? UomMatcher { get; set; }
     [Parameter] public int SubDistributorId { get; set; }
     [Parameter] public decimal? ApplicableStockPrice { get; set; }
     [Parameter] public string? PriceListLabel { get; set; }
     [Parameter] public string? ReferenceNote { get; set; }
-    /// <summary>A unit name to have ready in the Unit of Measure field when the window opens (for example from an import error).</summary>
+    // A unit name to have ready in the Unit of Measure field.
     [Parameter] public string? SuggestedUomName { get; set; }
-    /// <summary>The saved item being edited (null for a new item, which no invoice can use yet).</summary>
+    // The saved item being edited (null for a new item, which no invoice can use yet).
     [Parameter] public int? SubdItemId { get; set; }
-    /// <summary>A unit's invoice lines were moved to another unit and the unit was deleted (its name).</summary>
+    // A unit's invoice lines were moved to another unit and the unit was deleted (its name).
     [Parameter] public EventCallback<string> OnUomRetired { get; set; }
 
     [Inject] private UomPriceHistoryService PriceHistoryService { get; set; } = default!;
@@ -51,9 +45,9 @@ public partial class AddUom : IDisposable
     private Dictionary<string, UomEntry> workingUomEntries = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, string> validationErrors = new();
 
-    // ── Stock UOM and piece reference ──────────────────────────────────────
+    // Stock UOM and piece reference
 
-    /// <summary>The company item has a stock UOM. Without one it is a free item and conversions don't affect prices.</summary>
+    // The company item has a stock UOM.
     private bool StockUomRequired => !string.IsNullOrWhiteSpace(CompanyStockUomName);
 
     private string StockCanon => StockUomSuggester.Canon(CompanyStockUomName);
@@ -65,22 +59,18 @@ public partial class AddUom : IDisposable
 
     private bool IsPieceName(string? name) => StockUomSuggester.Canon(name) == PieceCanon;
 
-    /// <summary>The working entry that is the company stock UOM (matched by name, CS = CASE and so on).</summary>
-    /// <remarks>
-    /// Only a row at conversion 1 is the stock UOM. A stock-named row the subd sells differently (e.g. Pack = 2 PK for buy 1
-    /// take 1) is an ordinary unit: it can be renamed and resized, and the company stock UOM is then implicit (always 1).
-    /// </remarks>
+    // The working entry that is the company stock UOM (matched by name, CS = CASE and so on).
     private string? StockEntryName =>
         workingUomEntries.Where(kv => kv.Value.IsActive && IsStockName(kv.Key) && (kv.Value.Conversion is null || kv.Value.Conversion == 1m))
                          .Select(kv => kv.Key).FirstOrDefault();
 
-    /// <summary>Key for the company stock UOM when the item has no row for it (it is always 1).</summary>
+    // Key for the company stock UOM when the item has no row for it (it is always 1).
     private const string StockKey = "__stock";
 
-    /// <summary>The stock UOM's key: its row, or <see cref="StockKey"/> when there is none.</summary>
+    // The stock UOM's key: its row, or StockKey when there is none.
     private string StockRefKey => StockEntryName ?? StockKey;
 
-    /// <summary>Text for a unit key ("__stock" → the company stock UOM name).</summary>
+    // Text for a unit key ("__stock" → the company stock UOM name).
     private string UnitText(string? key)
     {
         if (key == StockKey) return CompanyStockUomName?.Trim() ?? "stock UOM";
@@ -88,8 +78,7 @@ public partial class AddUom : IDisposable
         return IsBundle(key) && workingUomEntries[key].Conversion is decimal c ? $"{key} ×{FormatNumber(c)}" : key;
     }
 
-    /// <summary>A stock-named unit the subd sells at another conversion (buy 1 take 1: PK = 2 PK).</summary>
-    /// <remarks>Not while the item still needs rescaling: then the stock-named row is per piece, not a bundle.</remarks>
+    // A stock-named unit the subd sells at another conversion (buy 1 take 1: PK = 2 PK).
     private bool IsBundle(string name) =>
         StockUomRequired && !StockNeedsRescale
         && workingUomEntries.TryGetValue(name, out var e) && e.IsActive
@@ -97,18 +86,12 @@ public partial class AddUom : IDisposable
 
     private UomEntry? StockEntry => StockEntryName is { } n ? workingUomEntries[n] : null;
 
-    /// <summary>
-    /// The company stock UOM isn't one of the item's units. That's allowed: it is always 1, so it still works as the
-    /// unit conversions are counted in and as the price reference.
-    /// </summary>
+    // The company stock UOM isn't one of the item's units.
     private bool StockRowImplicit => StockUomRequired && StockEntryName is null;
 
     private string StockDisplayName => StockEntryName ?? CompanyStockUomName?.Trim() ?? "stock UOM";
 
-    /// <summary>
-    /// An item never moved to stock-based conversions: a stock-named row above 1 while the piece row is 1 (CS 12, PC 1).
-    /// A stock-named row above 1 with no piece row at 1 is taken as the subd's own bundle (B1T1) and left alone.
-    /// </summary>
+    // An item never moved to stock-based conversions.
     private string? RescaleRowName =>
         PieceEntryName is { } p && workingUomEntries[p].Conversion == 1m && !StockIsPiece
             ? workingUomEntries.Where(kv => kv.Value.IsActive && IsStockName(kv.Key) && kv.Value.Conversion is > 1m)
@@ -121,10 +104,7 @@ public partial class AddUom : IDisposable
 
     private string PieceDisplayName => PieceEntryName ?? BaseUomName;
 
-    /// <summary>
-    /// Pieces in one stock UOM: 1 when the stock UOM is a piece, otherwise 1 ÷ the piece row's conversion.
-    /// Null when the item has no piece unit, so it can't be shown per piece.
-    /// </summary>
+    // Pieces in one stock UOM: 1 when the stock UOM is a piece, otherwise 1 ÷ the piece row's conversion.
     private decimal? PiecesPerStock
     {
         get
@@ -137,15 +117,15 @@ public partial class AddUom : IDisposable
         }
     }
 
-    /// <summary>The stock-named row isn't 1 while the piece row is: the item's conversions are still per piece (not migrated).</summary>
+    // The stock-named row isn't 1 while the piece row is.
     private bool StockNeedsRescale => RescaleRowName is not null;
 
-    // ── Conversion view: per any unit (default the stock UOM) ───────────
+    // Conversion view: per any unit (default the stock UOM)
 
-    /// <summary>The unit conversions are shown in. Empty = the stock UOM (or as stored for a free item).</summary>
+    // The unit conversions are shown in.
     private string conversionView = string.Empty;
 
-    /// <summary>Every active unit with a conversion, plus the company stock UOM when the item has no row for it.</summary>
+    // Every active unit with a conversion, plus the company stock UOM when the item has no row for it.
     private List<string> ConversionViewOptions
     {
         get
@@ -161,9 +141,7 @@ public partial class AddUom : IDisposable
         }
     }
 
-    private string ConversionViewText(string key) => UnitText(key);
-
-    /// <summary>The reference unit: the chosen one, else the stock UOM. Null for a free item shown as stored.</summary>
+    // The reference unit: the chosen one, else the stock UOM.
     private string? RefUnitName =>
         !string.IsNullOrWhiteSpace(conversionView) && ConversionViewOptions.Contains(conversionView, StringComparer.OrdinalIgnoreCase)
             ? conversionView
@@ -171,7 +149,7 @@ public partial class AddUom : IDisposable
 
     private decimal RefConversion => RefUnitName is { } r && BasisConversion(r) is decimal c && c > 0 ? c : 1m;
 
-    /// <summary>Multiplier from stored (stock) conversions to what is shown: ÷ the reference unit.</summary>
+    // Multiplier from stored (stock) conversions to what is shown: ÷ the reference unit.
     private decimal ViewFactor => 1m / RefConversion;
 
     private string ViewUnitName => RefUnitName is { } r ? UnitText(r) : "base";
@@ -185,17 +163,8 @@ public partial class AddUom : IDisposable
         return InvokeAsync(StateHasChanged);
     }
 
-    /// <summary>The same relation read the other way: "1 CS = 24 PC" under PC, "Reference unit" under the reference.</summary>
-    private string? OtherViewText(UomRow row)
-    {
-        if (IsRefUnit(row.Name)) return RefUnitName is null ? null : "Reference unit";
-        if (row.Entry.Conversion is not decimal c || c <= 0 || RefUnitName is null) return null;
-        return $"1 {RefUnitName} = {FormatNumber(RefConversion / c)} {row.Name}";
-    }
+    // Tabs (desktop: add form always shown, right side units or prices; phone: one at a time)
 
-    // ── Tabs (desktop: add form always shown, right side units or prices; phone: one at a time) ──
-
-    private const string TabAdd = "add";
     private const string TabUnits = "units";
     private const string TabHistory = "history";
     private string activeTab = TabUnits;
@@ -207,7 +176,7 @@ public partial class AddUom : IDisposable
         await InvokeAsync(StateHasChanged);
     }
 
-    // ── Search and filter (search shows from 10 units, filter when something is inactive) ──
+    // Search and filter (search shows from 10 units, filter when something is inactive)
 
     private const string FilterAll = "all";
     private const string FilterActive = "active";
@@ -241,13 +210,7 @@ public partial class AddUom : IDisposable
         return InvokeAsync(StateHasChanged);
     }
 
-    private void SetListFilter(string filter) => listFilter = filter;
-
-    /// <summary>"1 BX = 12 PC" under the add form.</summary>
-    private string AddEquationUnit => string.IsNullOrWhiteSpace(GetSelectedUomName()) ? "—" : GetSelectedUomName();
-    private string AddEquationValue => string.IsNullOrWhiteSpace(conversionInput) ? "—" : conversionInput.Trim();
-
-    // ── Prices (read-only) ─────────────────────────────────────────────────
+    // Prices (read-only)
 
     private static decimal PriceFor(decimal stockPrice, decimal conversion) =>
         Math.Round(stockPrice * conversion, 2, MidpointRounding.AwayFromZero);
@@ -260,10 +223,7 @@ public partial class AddUom : IDisposable
     private bool priceHistoryLoading;
     private List<CompanyPriceHistoryRow> priceHistory = new();
 
-    /// <summary>
-    /// One column per price: the stock UOM first (row or not), then the other active units, largest first. Units at the
-    /// same conversion share one column ("CS / Case"), since their prices are always the same.
-    /// </summary>
+    // One column per price: the stock UOM first (row or not), then the other active units, largest first.
     private List<(string Name, decimal Conversion, bool IsStock)> HistoryColumns
     {
         get
@@ -288,7 +248,7 @@ public partial class AddUom : IDisposable
         }
     }
 
-    /// <summary>Change from the previous (older) price, in percent. Null when the price didn't change.</summary>
+    // Change from the previous (older) price, in percent.
     private decimal? HistoryDelta(int index)
     {
         if (index + 1 >= priceHistory.Count) return null;
@@ -299,8 +259,6 @@ public partial class AddUom : IDisposable
     }
 
     private int CurrentHistoryIndex => priceHistory.FindIndex(h => h.AppliedDate is not null);
-
-    private Task TogglePriceHistoryAsync() => SetTabAsync(activeTab == TabHistory ? TabUnits : TabHistory);
 
     private async Task LoadPriceHistoryAsync()
     {
@@ -323,7 +281,7 @@ public partial class AddUom : IDisposable
         }
     }
 
-    // ── Add form ───────────────────────────────────────────────────────────
+    // Add form
 
     private string[] DefaultOptions
     {
@@ -336,10 +294,7 @@ public partial class AddUom : IDisposable
         }
     }
 
-    /// <summary>
-    /// The unit typed or picked in the Unit AutoComplete: one of <see cref="DefaultOptions"/> or any name typed in.
-    /// The AutoComplete sends null while the typed text matches nothing yet, so this is never left null.
-    /// </summary>
+    // The unit typed or picked in the Unit AutoComplete: one of DefaultOptions or any name typed in.
     private string selectedUomOption = string.Empty;
     private string SelectedUomOption
     {
@@ -356,17 +311,6 @@ public partial class AddUom : IDisposable
     }
 
     private string customUom = string.Empty;
-    private string CustomUom
-    {
-        get => customUom;
-        set
-        {
-            if (customUom == value) return;
-            customUom = value;
-            validationErrors.Remove("uom");
-            validationErrors.Remove("conversion");
-        }
-    }
 
     private string conversionInput = string.Empty;
     private string ConversionInput
@@ -379,7 +323,7 @@ public partial class AddUom : IDisposable
         }
     }
 
-    /// <summary>The unit the entered conversion is counted in. Defaults to the piece unit, else the stock UOM.</summary>
+    // The unit the entered conversion is counted in.
     private string conversionBasedOnInput = string.Empty;
 
     private string ConversionBasisName =>
@@ -406,7 +350,7 @@ public partial class AddUom : IDisposable
         }
     }
 
-    /// <summary>Stored conversion of a basis unit: 1 for the company stock UOM (row or not), else its row.</summary>
+    // Stored conversion of a basis unit: 1 for the company stock UOM (row or not), else its row.
     private decimal? BasisConversion(string? name)
     {
         if (string.IsNullOrWhiteSpace(name)) return null;
@@ -427,7 +371,7 @@ public partial class AddUom : IDisposable
 
     private bool IsSelectedStockUom => IsStockName(GetSelectedUomName());
 
-    // "__custom" + CustomUom is from the old Select with an "Other…" option; kept so older saved drafts still load.
+    // "__custom" + CustomUom is from the old Select with an "Other…" option.
     private string GetSelectedUomName() =>
         selectedUomOption == "__custom" ? (customUom ?? string.Empty).Trim() : (selectedUomOption ?? string.Empty).Trim();
 
@@ -470,7 +414,7 @@ public partial class AddUom : IDisposable
             uomName, IsStockName(uomName) ? "1" : conversionInput, conversion, workingUomEntries,
             conversionRequired: StockUomRequired);
 
-        // The stock UOM is always 1; another unit already at 1 (e.g. PC = 1 PK) is that unit's problem, flagged in the review.
+        // The stock UOM is always 1.
         if (IsStockName(uomName)) validationErrors.Remove("conversion");
 
         if (validationErrors.Any()) return;
@@ -502,16 +446,16 @@ public partial class AddUom : IDisposable
         await InvokeAsync(StateHasChanged);
     }
 
-    // ── Table ──────────────────────────────────────────────────────────────
+    // Table
 
     private sealed class UomRow
     {
         public required string Name { get; init; }
         public required UomEntry Entry { get; init; }
         public required bool IsStock { get; init; }
-        /// <summary>The company stock UOM shown without a saved row (always 1).</summary>
+        // The company stock UOM shown without a saved row (always 1).
         public bool IsVirtual { get; init; }
-        /// <summary>The unit conversions are shown in; its own conversion is 1 and isn't edited here.</summary>
+        // The unit conversions are shown in; its own conversion is 1 and isn't edited here.
         public bool IsReference { get; init; }
         public int Number { get; set; }
         public required Func<decimal> Factor { get; init; }
@@ -519,7 +463,7 @@ public partial class AddUom : IDisposable
 
         public string UnitLabel { get; set; } = string.Empty;
 
-        /// <summary>Shown in the selected view; stored per stock UOM. The stock UOM stays at 1.</summary>
+        // Shown in the selected view; stored per stock UOM.
         public decimal? Conversion
         {
             get => Entry.Conversion is decimal c ? Math.Round(c * Factor(), 6, MidpointRounding.AwayFromZero) : null;
@@ -557,7 +501,6 @@ public partial class AddUom : IDisposable
                 .ToList();
 
             // The stock UOM is listed on top even without a row: it is always 1 (nothing is saved for it).
-            // Not when a B1T1 bundle of the same name is listed: two "PK" cards would only confuse.
             if (ShowVirtualStockCard)
             {
                 var name = StockKey;
@@ -579,7 +522,7 @@ public partial class AddUom : IDisposable
         }
     }
 
-    // ── Unit cards ─────────────────────────────────────────────────────────
+    // Unit cards
 
     private static string CardClass(UomRow r, ISet<string> flagged) =>
         string.Join(' ', new[]
@@ -591,7 +534,7 @@ public partial class AddUom : IDisposable
             flagged.Contains(r.Name) ? "flag" : null
         }.Where(c => c is not null));
 
-    /// <summary>"16 PK" — the unit's conversion counted in the "Show per" unit.</summary>
+    // "16 PK" — the unit's conversion counted in the "Show per" unit.
     private string CardSize(UomRow r)
     {
         if (r.Entry.Conversion is not decimal c || c <= 0) return "No conversion";
@@ -599,7 +542,7 @@ public partial class AddUom : IDisposable
         return $"{FormatNumber(c / RefConversion)} {ViewUnitName}";
     }
 
-    /// <summary>"1 PK = 0.0625 Case" — the same thing read the other way.</summary>
+    // "1 PK = 0.0625 Case" — the same thing read the other way.
     private string? CardSizeHint(UomRow r)
     {
         if (r.Entry.Conversion is not decimal c || c <= 0) return "can't be priced";
@@ -609,14 +552,14 @@ public partial class AddUom : IDisposable
 
     private string CardName(UomRow r) => r.IsVirtual ? r.UnitLabel : r.Name;
 
-    /// <summary>Show the company stock UOM card only when no stock-named unit is listed (a B1T1 bundle already names it).</summary>
+    // Show the company stock UOM card only.
     private bool ShowVirtualStockCard =>
         StockRowImplicit && !workingUomEntries.Any(kv => kv.Value.IsActive && IsStockName(kv.Key));
 
     private string CardPrice(UomRow r) =>
         !StockUomRequired ? "Free" : r.Price is decimal p ? $"₱{p:N2}" : "-";
 
-    /// <summary>Units the inline review calls out (shown with a left mark on their card).</summary>
+    // Units the inline review calls out (shown with a left mark on their card).
     private static HashSet<string> FlaggedRows(IEnumerable<UomMessage> messages) =>
         messages.Where(m => m.Severity != UomMessageSeverity.Note && m.JumpRow is not null)
                 .Select(m => m.JumpRow!)
@@ -636,7 +579,7 @@ public partial class AddUom : IDisposable
         _ => "ti ti-info-circle"
     };
 
-    // ── Inline edit (click a card) ─────────────────────────────────────────
+    // Inline edit (click a card)
 
     private string? editingName;
     private string editNameInput = string.Empty;
@@ -644,7 +587,7 @@ public partial class AddUom : IDisposable
     private string editBasis = string.Empty;
     private Dictionary<string, string> editErrors = new();
 
-    /// <summary>Units the conversion can be counted in while editing: every other active unit, plus the stock UOM.</summary>
+    // Units the conversion can be counted in while editing: every other active unit, plus the stock UOM.
     private List<string> EditBasisOptions
     {
         get
@@ -657,36 +600,32 @@ public partial class AddUom : IDisposable
                 .Select(kv => kv.Key)
                 .ToList();
 
-            // The company stock UOM (1) can always be the basis — also while editing the stock row itself (B1T1: Pack = 2 PK).
+            // The company stock UOM (1) can always be the basis.
             var stockRowIsOther = StockEntryName is { } s && !string.Equals(s, editingName, StringComparison.OrdinalIgnoreCase);
             if (StockUomRequired && !stockRowIsOther) options.Insert(0, StockKey);
             return options;
         }
     }
 
-    /// <summary>Stored conversion from what was typed while editing: size × the basis unit's conversion.</summary>
+    // Stored conversion from what was typed while editing: size × the basis unit's conversion.
     private decimal? EditConversion(decimal size, string basisKey)
     {
         if (size <= 0 || BasisConversion(basisKey) is not decimal b) return null;
         return SnapConversion(size * b);
     }
 
-    /// <summary>What to show in the size box for a stored conversion and basis (the reverse of <see cref="EditConversion"/>).</summary>
+    // What to show in the size box for a stored conversion and basis (the reverse of EditConversion).
     private string EditSizeText(decimal conversion, string basisKey) =>
         conversion > 0 && BasisConversion(basisKey) is decimal b ? FormatNumber(conversion / b) : string.Empty;
 
-    /// <summary>
-    /// Rounds away the drift that 6-decimal display values leave behind (0.166667 × 12 = 2.000004 → 2,
-    /// 0.0833334 → 1/12), then keeps 10 decimals like ItemsUom.ConversionToBase.
-    /// </summary>
-    /// <summary>Snaps every unit's conversion (see <see cref="SnapConversion"/>), so exact checks like "== 1" hold.</summary>
+    // Rounds away the drift that 6-decimal display values leave behind.
     private void SnapAllConversions()
     {
         foreach (var e in workingUomEntries.Values)
             if (e.Conversion is decimal c && c > 0) e.Conversion = SnapConversion(c);
     }
 
-    /// <remarks>Internal so the Map Item page can mark the stock UOM with the same rule.</remarks>
+    // Internal so the Map Item page can mark the stock UOM with the same rule.
     internal static decimal SnapConversion(decimal value)
     {
         if (value <= 0) return value;
@@ -704,10 +643,7 @@ public partial class AddUom : IDisposable
         return Math.Round(value, 10, MidpointRounding.AwayFromZero);
     }
 
-    /// <summary>
-    /// The exact stored conversion behind the size box, and the text the box was filled with. As long as the box
-    /// still shows that text, saving keeps the exact value instead of re-reading the rounded text (no drift).
-    /// </summary>
+    // The exact stored conversion behind the size box, and the text the box was filled with.
     private decimal? editExactConversion;
     private string editSizeShown = string.Empty;
 
@@ -717,32 +653,16 @@ public partial class AddUom : IDisposable
         editSizeInput = editSizeShown = conversion is decimal c ? EditSizeText(c, basisKey) : string.Empty;
     }
 
-    /// <summary>The conversion the edit row currently means: the exact one if untouched, else what was typed.</summary>
+    // The conversion the edit row currently means: the exact one if untouched, else what was typed.
     private decimal? CurrentEditConversion =>
         editSizeInput.Trim() == editSizeShown && editExactConversion is decimal exact ? exact
         : decimal.TryParse(editSizeInput, NumberStyles.Number, CultureInfo.InvariantCulture, out var size)
             ? EditConversion(size, editBasis)
             : null;
 
-    /// <summary>"1 PC = 0.083333 PK · ₱11.35" under the edit row, so the number can be read in the stock UOM whatever the basis.</summary>
-    private string? EditPreview
-    {
-        get
-        {
-            if (CurrentEditConversion is not decimal c || c <= 0) return null;
-            var name = string.IsNullOrWhiteSpace(editNameInput) ? editingName : editNameInput.Trim();
-            var text = $"1 {name} = {FormatNumber(c)} {UnitText(StockKey)}";
-            if (PiecesPerStock is decimal pps && !IsPieceName(name) && PieceEntryName is { } piece
-                && !string.Equals(piece, editingName, StringComparison.OrdinalIgnoreCase))
-                text += $" = {FormatNumber(c * pps)} {piece}";
-            if (StockUomRequired && ApplicableStockPrice is decimal p) text += $" · ₱{PriceFor(p, c):N2}";
-            return text;
-        }
-    }
-
     private async Task OnEditBasisChanged(string value)
     {
-        // Keep the same size when switching basis: re-express the amount in the new unit (exactly, not from the rounded text).
+        // Keep the same size when switching basis.
         if (CurrentEditConversion is decimal conv) ShowEditSize(conv, value);
         editBasis = value;
         await InvokeAsync(StateHasChanged);
@@ -821,7 +741,7 @@ public partial class AddUom : IDisposable
         await InvokeAsync(StateHasChanged);
     }
 
-    // ── Add form preview ───────────────────────────────────────────────────
+    // Add form preview
 
     private decimal? AddPreviewConversion =>
         !IsSelectedStockUom
@@ -875,20 +795,6 @@ public partial class AddUom : IDisposable
         await InvokeAsync(StateHasChanged);
     }
 
-    private async Task HandleRowConversionChangedAsync(string uomName)
-    {
-        if (!workingUomEntries.TryGetValue(uomName, out var entry)) return;
-
-        validationErrors.Remove($"conversion_{uomName}");
-        foreach (var kv in AddUomValidator.ValidateUomConversion(uomName, entry.Conversion, workingUomEntries,
-                     isStock: false))
-            validationErrors[kv.Key] = kv.Value;
-
-        RefreshFinalErrors();
-        await PersistDraftAsync();
-        await InvokeAsync(StateHasChanged);
-    }
-
     private async Task RemoveUomEntry(string uomName)
     {
         // The stock UOM row can be removed too: the item doesn't need it (it is always 1).
@@ -920,11 +826,11 @@ public partial class AddUom : IDisposable
         await InvokeAsync(StateHasChanged);
     }
 
-    // ── Retire a unit that invoices use (RetireUomDialog) ─────────────────
+    // Retire a unit that invoices use (RetireUomDialog)
 
     private string? retireUomName;
 
-    /// <summary>The unit is saved and invoices use it, so its lines can be moved to another unit.</summary>
+    // The unit is saved and invoices use it, so its lines can be moved to another unit.
     private bool CanRetire(string uomName) =>
         SubdItemId is > 0 && IsUomInUse(uomName)
         && workingUomEntries.TryGetValue(uomName, out var e) && e.ItemsUomId.HasValue;
@@ -939,13 +845,13 @@ public partial class AddUom : IDisposable
 
     private void CloseRetire() => retireUomName = null;
 
-    /// <summary>Units added here but not saved yet: the move dialog offers them, and the move then runs on Update.</summary>
+    // Units added here but not saved yet: the move dialog offers them, and the move then runs on Update.
     private IReadOnlyList<RetireUomDialog.NewUnit> NewUnitsForRetire => workingUomEntries
         .Where(kv => kv.Value.ItemsUomId is null && kv.Value.IsActive && kv.Value.Conversion is > 0)
         .Select(kv => new RetireUomDialog.NewUnit(kv.Key, kv.Value.Conversion))
         .ToList();
 
-    /// <summary>A move onto a new unit was confirmed: remember it on the old unit; the page runs it after Update saves.</summary>
+    // A move onto a new unit was confirmed.
     private async Task RetireQueuedAsync((string To, QuantityMode Mode) move)
     {
         var name = retireUomName;
@@ -968,7 +874,7 @@ public partial class AddUom : IDisposable
         await InvokeAsync(StateHasChanged);
     }
 
-    /// <summary>A unit that queued moves point to was renamed (follow it) or removed (drop those moves).</summary>
+    // A unit that queued moves point to was renamed (follow it) or removed (drop those moves).
     private void RetargetPendingMoves(string oldName, string? newName)
     {
         foreach (var e in workingUomEntries.Values)
@@ -979,7 +885,7 @@ public partial class AddUom : IDisposable
         }
     }
 
-    /// <summary>"Deactivate and keep the invoices": the same as before (saved with the other changes).</summary>
+    // "Deactivate and keep the invoices": the same as before (saved with the other changes).
     private async Task RetireDeactivateAsync()
     {
         var name = retireUomName;
@@ -993,7 +899,7 @@ public partial class AddUom : IDisposable
         await InvokeAsync(StateHasChanged);
     }
 
-    /// <summary>The unit's lines were moved and the unit deleted in the database: drop it here and on the page.</summary>
+    // The unit's lines were moved and the unit deleted in the database: drop it here and on the page.
     private async Task RetireMovedAsync(string uomName)
     {
         retireUomName = null;
@@ -1042,10 +948,7 @@ public partial class AddUom : IDisposable
         reactivateConflictMessage = string.Empty;
     }
 
-    /// <summary>
-    /// For items whose conversions are still per piece: divides every UOM by the stock row's value, so the stock UOM becomes 1
-    /// (CS 12 → 1, PC 1 → 0.0833333333). Saved only when the user clicks Save.
-    /// </summary>
+    // For items whose conversions are still per piece.
     private async Task RescaleToStockAsync()
     {
         if (RescaleRowName is not { } row || workingUomEntries[row].Conversion is not decimal factor || factor <= 0) return;
@@ -1060,12 +963,9 @@ public partial class AddUom : IDisposable
         await InvokeAsync(StateHasChanged);
     }
 
-    // ── Stock row housekeeping ─────────────────────────────────────────────
+    // Stock row housekeeping
 
-    /// <summary>
-    /// Marks which entry is the company stock UOM (by name and UOM synonyms). This is a marker for the page only:
-    /// nothing about it is saved, and the item doesn't need a row for the stock UOM.
-    /// </summary>
+    // Marks which entry is the company stock UOM (by name and UOM synonyms).
     private void RefreshStockFlags()
     {
         var stockName = StockEntryName;
@@ -1073,7 +973,7 @@ public partial class AddUom : IDisposable
             e.IsStockUom = stockName is not null && string.Equals(name, stockName, StringComparison.OrdinalIgnoreCase);
     }
 
-    // ── Open / save / cancel ───────────────────────────────────────────────
+    // Open / save / cancel
 
     private bool wasShown;
     private bool shouldFocusUomSelect;
@@ -1088,7 +988,7 @@ public partial class AddUom : IDisposable
             await InvokeReviewJsAsync("jumpTo", UomRowDomId(row), null);
         }
 
-        // Window-wide keys (Enter / Esc / Ctrl+S) only while the window is open, so they don't touch the page behind it.
+        // Window-wide keys (Enter / Esc / Ctrl+S) only while the window is open.
         if (!ShowAddUomModal)
         {
             if (shortcutsOn)
@@ -1106,10 +1006,10 @@ public partial class AddUom : IDisposable
             await InvokeKeysJsAsync("shortcuts", selfRef);
         }
 
-        // Enter-key flow of the add form (conversion → "counted in" → add). The script wires each form element only once.
+        // Enter-key flow of the add form (conversion → "counted in" → add).
         await InvokeKeysJsAsync("wire", AddFormId, selfRef);
 
-        // Focus moves wait for the render that shows the field (the conversion input is hidden for the stock UOM).
+        // Focus moves wait for the render that shows the field.
         if (pendingFocusId is { } id)
         {
             pendingFocusId = null;
@@ -1124,7 +1024,7 @@ public partial class AddUom : IDisposable
         }
     }
 
-    // ── Keyboard flow of the add form ──────────────────────────────────────
+    // Keyboard flow of the add form
 
     private const string AddFormId = "uom-add-form";
     private const string AddConvId = "uom-add-conv";
@@ -1137,7 +1037,7 @@ public partial class AddUom : IDisposable
     private string? pendingFocusId;
     private bool shortcutsOn;
 
-    /// <summary>Ctrl+S with no unit being edited: the same as Save changes.</summary>
+    // Ctrl+S with no unit being edited: the same as Save changes.
     [JSInvokable]
     public Task SaveAllFromKeyboard() => InvokeAsync(async () =>
     {
@@ -1146,7 +1046,7 @@ public partial class AddUom : IDisposable
         StateHasChanged();
     });
 
-    /// <summary>Esc with no unit being edited: closes an open confirm first, else the same as Cancel.</summary>
+    // Esc with no unit being edited: closes an open confirm first, else the same as Cancel.
     [JSInvokable]
     public Task CancelFromKeyboard() => InvokeAsync(async () =>
     {
@@ -1156,7 +1056,7 @@ public partial class AddUom : IDisposable
         await CancelAsync();
     });
 
-    /// <summary>Enter in the Unit field with a unit chosen: on to the conversion (or the Add button for the stock UOM, which has none).</summary>
+    // Enter in the Unit field with a unit chosen.
     private Task OnUnitConfirmedAsync()
     {
         if (string.IsNullOrWhiteSpace(GetSelectedUomName())) return Task.CompletedTask;
@@ -1166,16 +1066,13 @@ public partial class AddUom : IDisposable
         return Task.CompletedTask;
     }
 
-    /// <summary>
-    /// Enter on the "counted in" select after its list was opened. Runs the same add as the button; when the add is
-    /// refused, focus goes to the field showing the error so it can be fixed straight away.
-    /// </summary>
+    // Enter on the "counted in" select after its list was opened.
     [JSInvokable]
     public Task AddUnitFromKeyboard() => InvokeAsync(async () =>
     {
         await AddUomEntryAsync();
 
-        // A call from JS doesn't re-render on its own the way a button click does, so the errors would stay hidden.
+        // A call from JS doesn't re-render on its own the way a button click does.
         if (validationErrors.ContainsKey("uom") || validationErrors.ContainsKey("customUom"))
             shouldFocusUomSelect = true;
         else if (validationErrors.ContainsKey("conversion"))
@@ -1184,7 +1081,7 @@ public partial class AddUom : IDisposable
         StateHasChanged();
     });
 
-    /// <summary>Enter in the unit being edited. Returns true when it was saved (false leaves the errors on screen).</summary>
+    // Enter in the unit being edited.
     [JSInvokable]
     public async Task<bool> SaveEditFromKeyboard()
     {
@@ -1199,7 +1096,7 @@ public partial class AddUom : IDisposable
         return saved;
     }
 
-    /// <summary>Esc in the unit being edited.</summary>
+    // Esc in the unit being edited.
     [JSInvokable]
     public Task CancelEditFromKeyboard() => InvokeAsync(() =>
     {
@@ -1224,7 +1121,7 @@ public partial class AddUom : IDisposable
 
     public void Dispose()
     {
-        // Leaving the page with the window open: take the window-wide keys off (best effort, the circuit may be gone).
+        // Leaving the page with the window open.
         if (shortcutsOn && keysJs is not null)
             _ = keysJs.InvokeVoidAsync("unshortcuts").AsTask().ContinueWith(_ => { }, TaskScheduler.Default);
         selfRef?.Dispose();
@@ -1260,7 +1157,7 @@ public partial class AddUom : IDisposable
                 validationErrors.Clear();
             }
 
-            SnapAllConversions();   // older saves can hold 0.9999996 for 1: treat it as 1 (saved clean on Save changes)
+            SnapAllConversions();  // older saves can hold 0.9999996 for 1: treat it as 1 (saved clean on Save changes)
             RefreshStockFlags();
             ApplySuggestedUom();
             conversionView = PieceEntryName ?? string.Empty;   // show per piece when there is one, else per stock UOM
@@ -1281,7 +1178,7 @@ public partial class AddUom : IDisposable
         }
     }
 
-    // Puts the suggested unit in the Unit field: the matching standard option's spelling, else the name as typed.
+    // Puts the suggested unit in the Unit field.
     private void ApplySuggestedUom()
     {
         var name = SuggestedUomName?.Trim();
@@ -1408,7 +1305,7 @@ public partial class AddUom : IDisposable
         }
     }
 
-    /// <summary>The saved units passed in (name, conversion, active), in a stable order.</summary>
+    // The saved units passed in (name, conversion, active), in a stable order.
     private string ExistingFingerprint() =>
         string.Join("|", ExistingUomEntries
             .OrderBy(kv => kv.Key.Trim(), StringComparer.OrdinalIgnoreCase)

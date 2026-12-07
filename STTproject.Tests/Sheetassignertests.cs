@@ -21,7 +21,7 @@ public class SheetAssignerTests
     [Fact]
     public void Greedy_trap_is_avoided()
     {
-        // T0 prefers S0 (0.95) but T1 can only use S0. Greedy leaves T1 empty; the global answer is T0->S1, T1->S0.
+        // T0 prefers S0 (0.95) but T1 can only use S0.
         var r = SheetAssigner.Solve(Matrix(new[] { new[] { 0.95, 0.90 }, new[] { 0.92, N } }), new[] { true, true });
 
         Assert.Equal(new[] { 1, 0 }, r.Assigned);
@@ -32,7 +32,7 @@ public class SheetAssignerTests
     [Fact]
     public void Required_sheet_beats_a_higher_scoring_optional_one()
     {
-        // Both want S0. Optional scores 1.0, required only 0.1. Required count comes first.
+        // Both want S0.
         var r = SheetAssigner.Solve(Matrix(new[] { new[] { 1.0 }, new[] { 0.1 } }), new[] { false, true });
 
         Assert.Equal(new[] { -1, 0 }, r.Assigned);
@@ -99,7 +99,7 @@ public class SheetAssignerTests
         Assert.Equal(3, r.Objective.RequiredMatched);
     }
 
-    // ── Hidden worksheets and Position ────────────────────────────────────
+    // Hidden worksheets and Position
 
     private static ImportTemplateEditDto PositionTemplate(params string[] positions) => new()
     {

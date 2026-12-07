@@ -63,10 +63,7 @@ public static class PriceIncreaseValidations
         return errors;
     }
 
-    /// <summary>
-    /// Admin edit of an existing change: any date is allowed (past dates change prices already used),
-    /// the amount just can't be blank or zero.
-    /// </summary>
+    // Admin edit of an existing change.
     public static Task<Dictionary<string, string>> ValidateEditPriceIncreaseAsync(
         AddPriceIncreaseDto dto)
     {

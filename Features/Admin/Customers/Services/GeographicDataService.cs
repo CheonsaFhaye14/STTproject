@@ -43,7 +43,6 @@ namespace STTproject.Features.Admin.Customers.Services
                 });
             }
             await Task.CompletedTask;
-            Console.WriteLine($"Loaded {geographicData.Count} geographic records.");
         }
 
         public async Task<IReadOnlyList<string?>> GetIslandsAsync()

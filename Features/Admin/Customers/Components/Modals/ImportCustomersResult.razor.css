@@ -1,4 +1,4 @@
-/* ── Overlay + modal box ── */
+/* Overlay + modal box */
 #import-customers-overlay.modal-overlay {
     position: fixed;
     inset: 0;
@@ -24,7 +24,7 @@
     flex-direction: column;
 }
 
-/* ── Modal header ── */
+/* Modal header */
 ::deep .modal-header-ent {
     display: flex;
     align-items: center;
@@ -69,7 +69,7 @@
 
 ::deep .mh-close:hover { color: #C9A227; background: rgba(255, 255, 255, 0.12); }
 
-/* ── Modal body ── */
+/* Modal body */
 ::deep .modal-body-ent {
     padding: 1.1rem 1.4rem;
     display: flex;
@@ -94,7 +94,7 @@
     border-bottom: 0.5px solid #EBE7DC;
 }
 
-/* ── Stat bar (5 cards, equal width) ── */
+/* Stat bar (5 cards, equal width) */
 ::deep .stat-bar { display: flex; flex-direction: row; flex-wrap: nowrap; overflow-x: auto; gap: 8px; }
 
 ::deep .sc {
@@ -112,7 +112,7 @@
 ::deep .sc-val.sc-warn { color: #6B5410; }
 ::deep .sc-val.sc-er { color: #791F1F; }
 
-/* ── Success banner ── */
+/* Success banner */
 ::deep .success-banner {
     display: flex;
     align-items: center;
@@ -140,7 +140,7 @@
 ::deep .success-banner-title { font-size: 13px; font-weight: 600; color: #085041; }
 ::deep .success-banner-sub { font-size: 12px; color: #0F6E56; margin-top: 2px; }
 
-/* ── Global alert ── */
+/* Global alert */
 ::deep .global-alert {
     display: flex;
     align-items: flex-start;
@@ -175,7 +175,7 @@
 ::deep .row-tag { font-size: 10px; font-weight: 600; color: #791F1F; font-family: monospace; }
 ::deep .hint-text { font-size: 12px; color: #948F82; }
 
-/* ── Tabs ── */
+/* Tabs */
 ::deep .tabs {
     display: flex;
     gap: 3px;
@@ -212,7 +212,7 @@
 ::deep .dot-warn { background: #C9A227; }
 ::deep .dot-er { background: #E24B4A; }
 
-/* ── Search + filter + sort ── */
+/* Search + filter + sort */
 ::deep .search-sort-bar { display: flex; gap: 6px; min-width: 0; }
 
 ::deep .search-input-wrap {
@@ -279,7 +279,7 @@
 
 ::deep .icon-btn:hover { border-color: #C9A227; color: #A32D2D; }
 
-/* ── Select all panel ── */
+/* Select all panel */
 ::deep .rp-panel {
     display: flex;
     align-items: center;
@@ -294,7 +294,7 @@
 ::deep .rp-check input[type="checkbox"] { accent-color: #C9A227; width: 14px; height: 14px; }
 ::deep .rp-muted { font-size: 11px; color: #9C968A; }
 
-/* ── Cards with a state rail ── */
+/* Cards with a state rail */
 ::deep .import-results .icard {
     border: 2px solid #cfcabf;
     border-left: 3px solid #EBE7DC;
@@ -369,11 +369,11 @@
 ::deep .cb-wrap { display: flex; align-items: center; }
 ::deep .cb { width: 16px; height: 16px; margin: 0; flex: none; accent-color: #C9A227; cursor: pointer; }
 
-/* ── Chevron ── */
+/* Chevron */
 ::deep .chev { font-size: 13px; color: #9C968A; transition: transform 0.2s; flex-shrink: 0; }
 ::deep .chev.open { transform: rotate(180deg); }
 
-/* ── Badges ── */
+/* Badges */
 ::deep .badge {
     display: inline-flex;
     align-items: center;
@@ -390,7 +390,7 @@
 ::deep .badge-err { background: #FCDCDC; color: #791F1F; }
 ::deep .badge-info { background: transparent; border: 0.5px solid #D9B24A; color: #6B5410; }
 
-/* ── Warning strip + notes under the header ── */
+/* Warning strip + notes under the header */
 ::deep .strip {
     display: flex;
     flex-direction: column;
@@ -420,7 +420,7 @@
 
 ::deep .nb i { font-size: 15px; flex-shrink: 0; }
 
-/* ── Expanded body ── */
+/* Expanded body */
 ::deep .icb { padding: 0.6rem 0.85rem; background: #fff; border-top: 0.5px solid #EBE7DC; }
 
 ::deep .cust-meta {
@@ -435,7 +435,7 @@
 ::deep .cust-meta-label { font-size: 11px; color: #9C968A; display: block; }
 ::deep .cust-meta strong { color: #1B1B1F; font-weight: 600; display: block; margin-top: 1px; overflow-wrap: anywhere; }
 
-/* ── Subd table ── */
+/* Subd table */
 ::deep .itbl-wrap { overflow-x: auto; width: 100%; }
 ::deep .itbl { width: 100%; border-collapse: collapse; font-size: 12px; table-layout: fixed; }
 
@@ -454,7 +454,7 @@
 ::deep .itbl .c-row { width: 52px; }
 ::deep .itbl .mono { font-family: monospace; font-size: 11px; }
 
-/* ── Error message line ── */
+/* Error message line */
 ::deep .em {
     display: flex;
     align-items: center;
@@ -483,7 +483,7 @@
     white-space: nowrap;
 }
 
-/* ── Card footer ── */
+/* Card footer */
 ::deep .ft {
     padding: 4px 14px;
     font-size: 11.5px;
@@ -495,7 +495,7 @@
 ::deep .ft.ft-ok { color: #1F6B4A; }
 ::deep .ft.ft-er { color: #A32D2D; }
 
-/* ── Modal footer ── */
+/* Modal footer */
 ::deep .modal-footer-ent {
     display: flex;
     align-items: center;
@@ -538,7 +538,7 @@
 ::deep .btn-commit:hover:not(:disabled) { background: #B8911D; box-shadow: 0 2px 8px rgba(201, 162, 39, 0.35); }
 ::deep .btn-commit:disabled { opacity: 0.4; cursor: not-allowed; }
 
-/* ── Responsive ── */
+/* Responsive */
 @media (max-width: 700px) {
     #import-customers-overlay.modal-overlay { padding: 8px; }
     #import-customers-overlay .modal-box { max-height: 94vh; border-radius: 12px; }

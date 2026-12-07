@@ -2,11 +2,7 @@ using STTproject.Features.Admin.ImportTemplate.DTOs;
 
 namespace STTproject.Features.Admin.ImportTemplate.Services;
 
-/// <summary>How well one inspected worksheet fits one template sheet. Pure data: nothing is assigned here.</summary>
-/// <param name="Eligible">The worksheet may be assigned to this template sheet at all.</param>
-/// <param name="Score">0..1. Zero when not eligible. Comparable across the cells of one matching matrix.</param>
-/// <param name="Header">Best header block found (Headers mode only); null otherwise.</param>
-/// <param name="Reason">Why it's ineligible, or a short note on what matched. For the tester.</param>
+// How well one inspected worksheet fits one template sheet.
 public sealed record SheetMatchScore(
     bool Eligible,
     double Score,
@@ -17,10 +13,10 @@ public sealed record SheetMatchScore(
     HeaderCandidate? Header,
     string Reason)
 {
-    /// <summary>Distinct matched fields / distinct configured fields. Optional fields count here.</summary>
+    // Distinct matched fields / distinct configured fields.
     public double Coverage => ConfiguredFields == 0 ? 0 : (double)MatchedFields / ConfiguredFields;
 
-    /// <summary>Matched required fields / required fields. 1 when the sheet has no required fields.</summary>
+    // Matched required fields / required fields.
     public double RequiredCoverage => RequiredFields == 0 ? 1 : (double)RequiredMatched / RequiredFields;
 
     public static SheetMatchScore No(string reason) => new(false, 0, 0, 0, 0, 0, null, reason);
@@ -28,21 +24,19 @@ public sealed record SheetMatchScore(
 
 public static class TemplateSheetScorer
 {
-    // Name/position modes carry no header evidence, so they get fixed tiers. "Any" is deliberately the weakest,
-    // so it only ever takes a worksheet nothing more specific wants.
+    // Name/position modes carry no header evidence, so they get fixed tiers.
     public const double ExactScore = 1.0;
     public const double PositionScore = 1.0;
     public const double ContainsScore = 0.75;
     public const double AnyScore = 0.1;
 
-    // Headers mode: mostly "how much of the template is here", partly "are the required ones here". Tunable.
+    // Headers mode: mostly "how much of the template is here", partly "are the required ones here".
     public const double CoverageWeight = 0.7;
     public const double RequiredWeight = 0.3;
 
     internal sealed record ConfiguredField(HashSet<string> Aliases, bool Required);
 
-    // The one field-grouping rule. HeaderRowFinder shares it; TemplateSheetResolver.ConfiguredFields is the old copy and goes with the old scorer.
-    // A field's header set is its primary header plus every alias, so a file using any of them counts the field once.
+    // The one field-grouping rule.
     internal static List<ConfiguredField> Fields(ImportTemplateSheetEditDto ts) =>
         ts.Columns
             .Where(c => !string.IsNullOrWhiteSpace(c.FieldKey))
@@ -103,7 +97,7 @@ public static class TemplateSheetScorer
             ? new[] { sheet.GetCandidate(ts.HeaderRowNumber ?? 1, count) }
             : sheet.ScanCandidates(count, Math.Min(sheet.LastRow, TemplateSheetResolver.HeaderScanRows)).ToArray();
 
-        // Best block = most fields, then most required fields, then earliest row. Same order the importer uses.
+        // Best block = most fields, then most required fields, then earliest row.
         (HeaderCandidate Cand, int Matched, int ReqMatched)? best = null;
         foreach (var cand in candidates)
         {
@@ -127,7 +121,6 @@ public static class TemplateSheetScorer
         var (header, m, rm) = best.Value;
         var reqCoverage = required == 0 ? 1 : (double)rm / required;
 
-        // Acceptance gates. Only the minimum field count and the required share decide eligibility;
         // missing optional fields never do, and missing required ones are reported later by column resolution.
         if (m < Math.Min(TemplateSheetResolver.MinHeaderFields, configured))
             return new(false, 0, m, configured, rm, required, header,

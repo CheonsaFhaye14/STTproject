@@ -5,11 +5,7 @@ using STTproject.Features.Admin.Dashboard.Services;
 
 namespace STTproject.Tests
 {
-    /// <summary>
-    /// Guards the SQL shape of the dashboard's Sales query (perf step 2a). The old LINQ produced two correlated
-    /// subqueries per group, re-joining every invoice line, and took ~10 s. No database is needed: ToQueryString
-    /// only generates the SQL.
-    /// </summary>
+    // Guards the SQL shape of the dashboard's Sales query (perf step 2a).
     public class SalesDashboardQueryShapeTests
     {
         private sealed class SqlOnlyContext(DbContextOptions<EntrielContext> options) : EntrielContext(options)
@@ -45,7 +41,7 @@ namespace STTproject.Tests
         {
             var sql = SalesSql();
 
-            // The old shape's sums were subqueries: "(SELECT COALESCE(SUM(...)) FROM ... WHERE [s1].[SubDistributorId] = ...)".
+            // The old shape's sums were subqueries.
             Assert.DoesNotMatch(@"\(\s*SELECT COALESCE\(SUM", sql);
             Assert.Equal(2, Count(sql, @"SELECT"));  // the outer query and the flattened join only
         }

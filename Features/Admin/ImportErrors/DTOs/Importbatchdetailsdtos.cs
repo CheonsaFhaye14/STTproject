@@ -1,6 +1,6 @@
 namespace STTproject.Features.Admin.ImportErrors.DTOs
 {
-    /// <summary>Everything the import file details page shows: one ImportBatch plus the unique errors found in it.</summary>
+    // Everything the import file details page shows: one ImportBatch plus the unique errors found in it.
     public class ImportBatchDetailsDto
     {
         public int ImportBatchId { get; set; }
@@ -12,34 +12,34 @@ namespace STTproject.Features.Admin.ImportErrors.DTOs
         public string? SubDistributorName { get; set; }
         public string? UploadedByName { get; set; }
 
-        /// <summary>Philippine time (UTC+8).</summary>
+        // Philippine time (UTC+8).
         public DateTime UploadedAtPht { get; set; }
 
         public int UniqueErrors { get; set; }
 
-        /// <summary>Sum of ImportErrorBatch.Occurrences for this batch only.</summary>
+        // Sum of ImportErrorBatch.Occurrences for this batch only.
         public int Occurrences { get; set; }
 
-        /// <summary>Status lives on ImportError, so a pending error here is pending in every file it appeared in.</summary>
+        // Status lives on ImportError, so a pending error here is pending in every file it appeared in.
         public int PendingErrors { get; set; }
 
-        /// <summary>Pending first, then most occurrences, then id.</summary>
+        // Pending first, then most occurrences, then id.
         public List<ImportBatchErrorDto> Errors { get; set; } = new();
     }
 
-    /// <summary>One unique ImportError as it appeared in this batch.</summary>
+    // One unique ImportError as it appeared in this batch.
     public class ImportBatchErrorDto
     {
         public int ImportErrorId { get; set; }
         public string ErrorType { get; set; } = string.Empty;
         public string? FieldName { get; set; }
 
-        /// <summary>The problematic value (ImportErrorPresentation.ExtractProblemValue, falling back to the message).</summary>
+        // The problematic value (ImportErrorPresentation.ExtractProblemValue, falling back to the message).
         public string Value { get; set; } = string.Empty;
 
         public string Status { get; set; } = string.Empty;
 
-        /// <summary>Occurrences in this batch only.</summary>
+        // Occurrences in this batch only.
         public int Occurrences { get; set; }
     }
 }

@@ -6,48 +6,44 @@ public static class UomSynonymLimits
     public const int SpellingMax = 30;
 }
 
-/// <summary>One group on the UOM synonyms page.</summary>
+// One group on the UOM synonyms page.
 public sealed class UomSynonymGroupEditDto
 {
-    /// <summary>0 for a new group.</summary>
+    // 0 for a new group.
     public int UomSynonymGroupId { get; set; }
 
-    /// <summary>Client-side identity so Blazor keeps the right card when groups are added or removed.</summary>
+    // Client-side identity so Blazor keeps the right card when groups are added or removed.
     public Guid RowKey { get; set; } = Guid.NewGuid();
 
     public string GroupName { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
 
-    /// <summary>Loaded from the database; a mismatch on save means someone else changed the group.</summary>
+    // Loaded from the database; a mismatch on save means someone else changed the group.
     public int Version { get; set; } = 1;
 
-    /// <summary>Trimmed, lower-case, in the order they're tried.</summary>
+    // Trimmed, lower-case, in the order they're tried.
     public List<string> Spellings { get; set; } = new();
 }
 
-/// <summary>Everything the page edits at once: the groups of one scope (global, or one subdistributor).</summary>
+// Everything the page edits at once: the groups of one scope (global, or one subdistributor).
 public sealed class UomSynonymScopeDto
 {
-    /// <summary>Null = global.</summary>
+    // Null = global.
     public int? SubDistributorId { get; set; }
 
     public List<UomSynonymGroupEditDto> Groups { get; set; } = new();
 
-    /// <summary>Groups removed on the page. Groups that are simply missing from <see cref="Groups"/> are left alone,
-    /// so a group someone else added meanwhile is never deleted by accident.</summary>
+    // Groups removed on the page.
     public List<int> DeletedGroupIds { get; set; } = new();
 
-    /// <summary>Read only, filled for a subdistributor scope: the global groups it can inherit.</summary>
+    // Read only, filled for a subdistributor scope: the global groups it can inherit.
     public List<UomSynonymGroupEditDto> GlobalGroups { get; set; } = new();
 
-    /// <summary>
-    /// Subdistributor scope only: the global groups, or single spellings of them, it does not inherit.
-    /// Saving replaces this subdistributor's whole list with this one.
-    /// </summary>
+    // Subdistributor scope only: the global groups, or single spellings of them, it does not inherit.
     public List<UomSynonymExclusionDto> Exclusions { get; set; } = new();
 }
 
-/// <summary>One opt-out. Spelling null = the whole global group is not inherited.</summary>
+// One opt-out.
 public sealed record UomSynonymExclusionDto(int UomSynonymGroupId, string? Spelling = null);
 
 public sealed class UomSynonymSaveResult
@@ -67,7 +63,7 @@ public sealed class UomSynonymSaveResult
     public static UomSynonymSaveResult Fail(params string[] errors) => Fail((IEnumerable<string>)errors);
 }
 
-/// <summary>A subdistributor that differs from global: its own groups and its opt-outs. For the modal's scope rail.</summary>
+// A subdistributor that differs from global: its own groups and its opt-outs.
 public sealed record UomSynonymSubdSummaryDto(int SubDistributorId, int OwnGroups, int OptOuts)
 {
     public int Changes => OwnGroups + OptOuts;

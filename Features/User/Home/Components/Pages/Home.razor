@@ -8,8 +8,6 @@
 @inject IHomeService homeService
 @inject IUserContextService userContext
 @inject NavigationManager Navigation
-@inject STTproject.Services.Diagnostics.PageMetrics Metrics
-@implements IDisposable
 
 <div class="home-page">
     <div class="title">
@@ -24,10 +22,8 @@
         }
     </div>
 
-    <!-- RECENT ACTIVITY Table to be moved-->
-    <CascadingValue Value="visit" IsFixed="true">
-        <RecentActivityTable UserId="userid" SubdList="subdList" />
-    </CascadingValue>
+    <!-- RECENT ACTIVITY Table to be moved -->
+    <RecentActivityTable UserId="userid" SubdList="subdList" />
 </div>
 
 <LoadingOverlay Show="isNavigating" Title="@navigatingTitle" Subtitle="Please wait…" />

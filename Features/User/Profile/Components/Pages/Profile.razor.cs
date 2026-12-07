@@ -16,8 +16,6 @@ public partial class Profile
     private IDbContextFactory<EntrielContext>? DbContextFactory { get; set; }
 
     // Same source of the logged-in user as the other pages (e.g. Admin.razor).
-    // Works on a full page load AND when opened from the sidebar inside a running
-    // circuit, where HttpContext (and its cookies) is not available.
     [Inject]
     private IUserContextService? UserContext { get; set; }
 
@@ -184,10 +182,5 @@ public partial class Profile
     private string GetStatusBadge(bool isActive)
     {
         return isActive ? "Active" : "Inactive";
-    }
-
-    private string GetStatusClass(bool isActive)
-    {
-        return isActive ? "badge bg-success" : "badge bg-danger";
     }
 }

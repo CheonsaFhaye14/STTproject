@@ -8,7 +8,7 @@
     <div class="modal-overlay import-sales-invoice-overlay" id="import-sales-invoice-overlay">
         <div class="modal-box">
 
-            @* ── Modal header ── *@
+            @* Modal header *@
             <div class="modal-header-ent">
                 <div class="mh-left">
                     <div class="mh-icon">
@@ -24,7 +24,7 @@
                 </button>
             </div>
 
-            @* ── Modal body ── *@
+            @* Modal body *@
             <div class="modal-body-ent">
                 @if (ReadOnly)
                 {
@@ -66,7 +66,7 @@
                     var selectedCount = successCards.Count(c => IsSelectedReady(c));
                     var selectableCount = successCards.Count(IsReady);
                     var totalRows = ImportResult.TotalRowsProcessed;
-                    // A file-level failure (e.g. missing headers) means nothing was read, so the zeroed stats and tabs are just noise.
+                    // A file-level failure (e.g. missing headers) means nothing was read.
                     var fileFailed = globalIssues.Any() && !invoiceCards.Any();
 
                     @if (!string.IsNullOrEmpty(commitError))
@@ -138,11 +138,11 @@
                         }
                     }
 
-                    @* ── Sticky header controls (stay in place while cards scroll) ── *@
+                    @* Sticky header controls (stay in place while cards scroll) *@
                     @if (!fileFailed)
                     {
                         <div class="sticky-controls">
-                            @* ── Summary stat bar ── *@
+                            @* Summary stat bar *@
                             <div class="stat-bar">
                                 @if (ShowSheets)
                                 {
@@ -346,7 +346,7 @@
                                             </select>
                                         </div>
 
-                                        @* ── Select all and bulk action (same panel as Map Item) ── *@
+                                        @* Select all and bulk action (same panel as Map Item) *@
                                         @if (!ReadOnly && cardFilter != InvoiceCardFilter.ErrorOnly
                                              && (cardFilter == InvoiceCardFilter.WarningOnly || selectableCount > 0))
                                         {
@@ -406,7 +406,7 @@
                                     </div>
                                 }
 
-                                @* ── Global file-level failure ── *@
+                                @* Global file-level failure *@
                                 @if (globalIssues.Any())
                                 {
                                     var shortfalls = ImportResult.SheetShortfalls;
@@ -485,7 +485,7 @@
                                     }
                                 }
 
-                                @* ── Pure success (no cards, no global issues) ── *@
+                                @* Pure success (no cards, no global issues) *@
                                 @if (!ReadOnly && !invoiceCards.Any() && !globalIssues.Any())
                                 {
                                     <div class="success-banner">
@@ -502,7 +502,7 @@
                                     </div>
                                 }
 
-                                @* ── Invoice cards ── *@
+                                @* Invoice cards *@
                                 @if (invoiceCards.Any())
                                 {
                                     <div class="import-results">
@@ -528,7 +528,7 @@
                                                 }
                                                 <div class="icard @(isWarn ? "is-warn" : "is-ok")">
 
-                                                    @* ── Header: checkbox (only when selectable) · icon · number + chips · badge · chevron ── *@
+                                                    @* Header: checkbox (only when selectable) · icon · number + chips · badge · chevron *@
                                                     <div class="ich @(isWarn ? "ich-warn" : "ich-ok") @(isExpanded ? "open" : "")"
                                                          @onclick="() => ToggleExpand(card.CardKey)">
                                                         <div class="ich-left">
@@ -595,7 +595,7 @@
                                                         </div>
                                                     </div>
 
-                                                    @* ── Decision strip: always visible while a decision is pending; shown when expanded otherwise ── *@
+                                                    @* Decision strip: always visible while a decision is pending; shown when expanded otherwise *@
                                                     @if (prep != null && hasChoices && (isWarn || isExpanded))
                                                     {
                                                         <div class="strip @(isWarn ? "" : "strip-done")">
@@ -681,7 +681,7 @@
                                                         </div>
                                                     }
 
-                                                    @* ── Informational notes (resolved / no action needed) ── *@
+                                                    @* Informational notes (resolved / no action needed) *@
                                                     @if (prep != null)
                                                     {
                                                         foreach (var note in prep.Warnings)
@@ -693,7 +693,7 @@
                                                         }
                                                     }
 
-                                                    @* ── Expanded body: facts grid + items table ── *@
+                                                    @* Expanded body: facts grid + items table *@
                                                     @if (isExpanded && prep != null)
                                                     {
                                                         <div class="icb">
@@ -807,7 +807,7 @@
                                                         </div>
                                                     }
 
-                                                    @* ── Footer: what selection means for this card ── *@
+                                                    @* Footer: what selection means for this card *@
                                                     <div class="ft @(CardFooterGood(card) ? "ft-ok" : "")">@CardFooterText(card)</div>
                                                 </div>
                                             </Virtualize>
@@ -942,7 +942,7 @@
                             }
                         </div>
 
-                        @* ── Modal footer ── *@
+                        @* Modal footer *@
                         <div class="modal-footer-ent">
                             @if (BuildAmountTotals() is { } totals)
                             {
@@ -1207,7 +1207,7 @@
     private sealed record DownloadTypeCard(string Value, string Label, string? Description, int Count);
     private ReportKind downloadKind = ReportKind.Errors;
 
-    // Picks read from a re-imported warning report: applied once per import result, then summarised in a banner.
+    // Picks read from a re-imported warning report.
     private ImportSalesInvoiceResult? _picksAppliedFor;
     private FilePicksSummary? filePicksSummary;
     private sealed record FilePicksSummary(int Customers, int Skus, int Uoms, int NotApplied)
@@ -1216,7 +1216,7 @@
     }
     private enum PickOutcome { None, Apply, Disagree, Unreadable, Stale }
 
-    // ── Caches ────────────────────────────────────────────────────────────
+    // Caches
     private List<InvoiceCardViewModel>? _cachedCards;
     private ImportSalesInvoiceResult? _cachedForResult;
     private List<(string Message, int Count)>? _cachedErrorMessages;
@@ -1268,11 +1268,7 @@
         InvalidateCaches();
     }
 
-    /// <summary>
-    /// A re-imported warning report carries the user's picks in its "Fix - Pick ..." columns. Each pick is fed through the
-    /// same apply/confirm path as choosing it in this modal, and only when it names one of the candidates this import computed.
-    /// Every decision is settled on its own: a blank cell leaves it pending, nothing confirms another decision as a side effect.
-    /// </summary>
+    // A re-imported warning report carries the user's picks in its "Fix - Pick ..." columns.
     private async Task<FilePicksSummary?> ApplyPicksFromFileAsync(ImportSalesInvoiceResult result)
     {
         var columns = result.Sheets.ToDictionary(
@@ -1290,7 +1286,7 @@
 
         int customers = 0, skus = 0, uoms = 0, notApplied = 0;
 
-        // "row 5: C1 - ONE; row 7: C2 - TWO": which rows of the file disagree, and on what (labels without their ID token).
+        // "row 5: C1 - ONE; row 7: C2.
         string Conflicts(IEnumerable<SourceRowKey> sources, bool customer) => string.Join("; ", sources
             .Distinct()
             .Select(k => (Key: k, Value: CellAt(k, customer)))
@@ -1312,7 +1308,7 @@
 
             var rows = p.RawItems.SelectMany(r => r.Item.SourceRows.Select(s => (Source: s, r.Item.LineItemId))).ToList();
 
-            // Items first: they never move the invoice. The customer last, as it may merge this invoice into another.
+            // Items first: they never move the invoice.
             foreach (var choice in p.ItemChoices)
             {
                 var outcome = DecidePick(
@@ -1367,7 +1363,7 @@
         return new FilePicksSummary(customers, skus, uoms, notApplied);
     }
 
-    // Blank everywhere: no decision. All filled cells must name the same candidate, and it must be one of the fresh candidates.
+    // Blank everywhere: no decision.
     private static PickOutcome DecidePick<TKey, TCand>(IEnumerable<string?> values, Func<string, TKey?> parse,
         Func<TKey, TCand?> find, out TCand? match) where TKey : struct where TCand : class
     {
@@ -1401,7 +1397,7 @@
 
     private int GetSelectedInvoiceCount() => GetInvoiceCards().Count(IsSelectedReady);
 
-    // ── Tabs ──────────────────────────────────────────────────────────────
+    // Tabs
     private string GetTabClass(InvoiceCardFilter filter) => filter switch
     {
         InvoiceCardFilter.ErrorOnly => cardFilter == filter ? "tab act-er" : "tab",
@@ -1427,7 +1423,7 @@
             expandedCards.Add(key);
     }
 
-    // ── Cards ─────────────────────────────────────────────────────────────
+    // Cards
     private static string BuildCardKey(string invoiceNumber, PreparedInvoice? prepared)
     {
         if (!string.IsNullOrWhiteSpace(prepared?.GroupKey))
@@ -1581,7 +1577,7 @@ long.MaxValue)
             .ToList();
     }
 
-    // ── Filtering, search, sort ───────────────────────────────────────────
+    // Filtering, search, sort
     private List<InvoiceCardViewModel> GetFilteredCards(List<InvoiceCardViewModel> cards)
     {
         var filtered = cardFilter switch
@@ -1665,14 +1661,14 @@ long.MaxValue)
         };
     }
 
-    // ── Sheets (only surfaced when more than one worksheet contributed rows) ──
+    // Sheets (only surfaced when more than one worksheet contributed rows)
     private sealed record SheetRowInfo(int Index, string Name, int Rows);
     private sealed record SheetBadgeInfo(string Text, string Tip);
 
     private List<SheetRowInfo>? _cachedSheetRows;
     private ImportSalesInvoiceResult? _cachedSheetRowsFor;
 
-    // One entry per counted row (the same place TotalRowsProcessed is incremented), so these always add up to Total rows.
+    // One entry per counted row.
     private List<SheetRowInfo> SheetRows
     {
         get
@@ -1721,7 +1717,7 @@ long.MaxValue)
         _ => $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}"
     };
 
-    // Invoices (cards) per sheet. An invoice with rows on several sheets counts once under each of them.
+    // Invoices (cards) per sheet.
     private Dictionary<int, int>? _cachedSheetInvoiceCounts;
 
     private int SheetInvoiceCount(int sheetIndex)
@@ -1733,7 +1729,7 @@ long.MaxValue)
         return _cachedSheetInvoiceCounts.TryGetValue(sheetIndex, out var n) ? n : 0;
     }
 
-    // FormatSource gives "SheetName!row" once several sheets were read, so the name is what comes before the last '!'.
+    // FormatSource gives "SheetName!row" once several sheets were read.
     private string SheetName(int sheetIndex)
     {
         var text = FormatSource(new SourceRowKey(sheetIndex, 1));
@@ -1778,7 +1774,7 @@ i.SheetIndex))
         ResetStaleWarningFilters();
     }
 
-    // The invoice cards the other filters, counts and bulk actions work on: all of them, or just the selected sheet's.
+    // The invoice cards the other filters, counts and bulk actions work on.
     private List<InvoiceCardViewModel>? _scopedCards;
     private List<InvoiceCardViewModel>? _scopedFromCards;
     private int? _scopedForSheet;
@@ -1814,7 +1810,7 @@ i.SheetIndex))
         return raw.Values.Any(v => v?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false);
     }
 
-    // ── Errors ────────────────────────────────────────────────────────────
+    // Errors
     private List<(string Message, int Count)> GetDistinctErrorMessages()
     {
         if (_cachedErrorMessages != null) return _cachedErrorMessages;
@@ -1971,7 +1967,6 @@ i.SheetIndex))
     }
 
     // The card header already shows the sheet chip(s), so the pill only lists row numbers.
-    // If a card's rows come from more than one sheet, each group gets its sheet name so the numbers stay clear.
     private string FormatRowList(IReadOnlyList<SourceRowKey> rows)
     {
         if (rows == null || rows.Count == 0)
@@ -2008,7 +2003,7 @@ i.SheetIndex))
             ? string.Concat(nums)
             : $"{string.Join(", ", nums.Take(nums.Count - 1))} & {nums[^1]}";
 
-    // One place for how a source row is shown: "Row 5" for a single-sheet file, "Sales!5" when several sheets were read.
+    // One place for how a source row is shown.
     private string FormatSource(SourceRowKey key) =>
         ImportResult?.FormatSource(key) ?? (key.RowNumber > 0 ? $"Row {key.RowNumber}" : "File");
 
@@ -2027,7 +2022,7 @@ i.SheetIndex))
         return tokens.Count <= 3 ? string.Join(", ", tokens) : $"{string.Join(", ", tokens.Take(3))} +{tokens.Count - 3}";
     }
 
-    // ── Report download pop-up (errors and warnings) ──────────────────────
+    // Report download pop-up (errors and warnings)
     private void OpenDownloadModal()
     {
         downloadKind = ReportKind.Errors;
@@ -2067,7 +2062,7 @@ i.SheetIndex))
         _ => "Both"
     };
 
-    // The cards under "What to include": error types counted in rows, warning kinds counted in invoices (for the chosen status).
+    // The cards under "What to include".
     private List<DownloadTypeCard> DownloadTypeCards()
     {
         if (downloadKind == ReportKind.Errors)
@@ -2093,7 +2088,7 @@ i.SheetIndex))
             .ToList();
     }
 
-    // Rows and invoices the download would hold with the ticked types (and, for warnings, the given status).
+    // Rows and invoices the download would hold with the ticked types.
     private (int Rows, int Invoices) DownloadPreview(WarningStatusScope status)
     {
         if (downloadKind == ReportKind.Warnings)
@@ -2162,8 +2157,7 @@ i.SheetIndex))
         _ => "Other"
     };
 
-    // Does this invoice go into the warning report? It needs a decision of a ticked kind with the chosen status.
-    // Once in, every row of the invoice is written (see WarningEntriesForCard).
+    // Does this invoice go into the warning report?
     private static bool InWarningReport(PreparedInvoice? p, bool hasErrors, IReadOnlyCollection<string> kinds, WarningStatusScope status)
     {
         if (p?.Invoice is null || hasErrors || p.IsSaved) return false;
@@ -2180,10 +2174,7 @@ i.SheetIndex))
     private IEnumerable<WarningReportEntry> BuildWarningEntries(IReadOnlyCollection<string> kinds, WarningStatusScope status) =>
         ScopedCards().SelectMany(c => WarningEntriesForCard(c, kinds, status));
 
-    /// <summary>
-    /// One entry per source row of the invoice, so the report re-imports as the complete invoice with no row twice.
-    /// The customer pick is offered on every row (all rows of an invoice share one customer); an item pick only on its own line.
-    /// </summary>
+    // One entry per source row of the invoice.
     private IEnumerable<WarningReportEntry> WarningEntriesForCard(InvoiceCardViewModel card, IReadOnlyCollection<string> kinds, WarningStatusScope status)
     {
         var p = card.Prepared;
@@ -2192,8 +2183,7 @@ i.SheetIndex))
         var cust = p!.CustomerChoice;
         var custKey = cust is null ? null : $"C|{card.CardKey}";
         var custOptions = cust?.Candidates.Select(WarningFixFile.CustomerLabel).ToList();
-        // Only a confirmed decision is pre-filled. A pending one is left blank (blank = decide later), so re-importing the file
-        // untouched never confirms a guess; the current guess is named in the message instead.
+        // Only a confirmed decision is pre-filled.
         var custPick = cust is { IsConfirmed: true, Selected: { } selCust } ? WarningFixFile.CustomerLabel(selCust) : null;
         var custMessage = cust is null ? null
             : cust.IsConfirmed ? $"Customer confirmed: {cust.Selected?.CustomerCode} - {cust.Selected?.CustomerName}."
@@ -2209,7 +2199,6 @@ i.SheetIndex))
             .ToList();
 
         // The customer is one decision for the whole invoice, so it is asked once: on the invoice's first row.
-        // The other rows point there, which leaves no way for rows of one invoice to pick different customers.
         var firstRow = rows.Count > 0 ? rows[0].Source : default;
         var firstRowText = ImportResult?.RowToken(firstRow) ?? firstRow.RowNumber.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
@@ -2266,7 +2255,7 @@ i.SheetIndex))
             await OnDownloadErrorReport.InvokeAsync(entries);
     }
 
-    // ── Item-grouped error cards ──────────────────────────────────────────
+    // Item-grouped error cards
     private static readonly System.Text.RegularExpressions.Regex UomNotFoundRegex =
         new(@"UOM '(?<uom>.+?)' was not found for SKU '(?<sku>.+?)'(?: \((?<item>.+?)\))?\.",
             System.Text.RegularExpressions.RegexOptions.Compiled);
@@ -2384,7 +2373,7 @@ i.SheetIndex))
         return _cachedItemGroups;
     }
 
-    // ── Warnings: kinds, conflicts, bulk actions ──────────────────────────
+    // Warnings: kinds, conflicts, bulk actions
     private sealed record BulkOption(int SubdItemId, string Code, string Name, string UomSummary, int Lines);
 
     private static string KindLabel(ChoiceKind k) => k switch
@@ -2521,7 +2510,7 @@ i.SheetIndex))
         prepared.Items = ImportSalesInvoiceService.BuildAggregatedItems(prepared.RawItems, prepared.Invoice?.OrderType);
     }
 
-    // ── Selection ─────────────────────────────────────────────────────────
+    // Selection
     private void OnSelectChanged(InvoiceCardViewModel card, object? value)
     {
         if (card.Prepared == null) return;
@@ -2538,7 +2527,7 @@ i.SheetIndex))
         }
     }
 
-    // ── Commit ────────────────────────────────────────────────────────────
+    // Commit
     private void OpenCommitConfirmModal()
     {
         if (ReadOnly) return;
@@ -2621,7 +2610,7 @@ i.SheetIndex))
 
         public bool HasErrors => Issues.Count > 0 || (Prepared?.Issues?.Count ?? 0) > 0;
 
-        // Earliest source by sheet, then row. Cards with no source sort last.
+        // Earliest source by sheet, then row.
         public long FirstSortKey => Issues.Count > 0
             ? Issues.Min(i => ((long)i.SheetIndex << 32) + i.RowNumber)
             : (Prepared?.Items != null && Prepared.Items.Any(i => i.SourceRows.Count > 0)
@@ -2733,7 +2722,7 @@ null;
         InvalidateCaches();
     }
 
-    // ── Customer bulk ──
+    // Customer bulk
     private IEnumerable<InvoiceCardViewModel> CardsWithCustomerKey(string key) =>
         ScopedCards().Where(c => c.Prepared?.CustomerChoice is { IsConfirmed: false } ch
                                  && ch.Key.Equals(key, StringComparison.OrdinalIgnoreCase));
@@ -2876,8 +2865,7 @@ null;
         !ReadOnly && (c.Prepared?.IsSaved == true || IsReady(c));
 
 
-    // ── Company amount vs file amount ─────────────────────────────────────
-    // Every difference is company − file, and percents are against the file amount.
+    // Company amount vs file amount: difference = company − file.
     private sealed record MonthAmountTotal(DateOnly Month, int Invoices, decimal File, decimal Company)
     {
         public decimal Diff => Company - File;
@@ -2921,7 +2909,7 @@ Months)
     private static string Percent(decimal diff, decimal file) =>
         file != 0m ? Math.Abs(diff / file).ToString("P0") : string.Empty;
 
-    /// <summary>Card chip: "Company lower ₱233.45 (56%)", "Company higher ₱18.20 (4%)" or "Matches file".</summary>
+    // Card chip: "Company lower ₱233.45 (56%)", "Company higher ₱18.20 (4%)" or "Matches file".
     private static string DiffLabel(decimal diff, decimal file)
     {
         if (diff == 0m) return "Matches file";
@@ -2929,7 +2917,7 @@ Months)
         return $"Company {(diff > 0 ? "higher" : "lower")} ₱{Math.Abs(diff):N2}{(pct.Length > 0 ? $" ({pct})" : "")}";
     }
 
-    /// <summary>Footer button tag: "Company −13%", "Company +4%" or "Matches".</summary>
+    // Footer button tag: "Company −13%", "Company +4%" or "Matches".
     private static string DiffHint(decimal diff, decimal file)
     {
         if (diff == 0m) return "Matches";
@@ -2952,7 +2940,7 @@ Months)
     private static string SignedAmount(decimal diff) =>
         diff == 0m ? "₱0.00" : $"{(diff > 0 ? "+" : "−")}₱{Math.Abs(diff):N2}";
 
-    /// <summary>Bar widths: the larger of the two amounts fills the bar.</summary>
+    // Bar widths: the larger of the two amounts fills the bar.
     private static string BarWidth(decimal file, decimal company, bool forFile)
     {
         var max = Math.Max(Math.Abs(file), Math.Abs(company));

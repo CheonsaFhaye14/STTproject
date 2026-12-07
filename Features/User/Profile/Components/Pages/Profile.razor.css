@@ -1,11 +1,11 @@
-/* ── Container ── */
+/* Container */
 .profile-container {
     padding: 2rem 1.25rem;
     max-width: 620px;
     margin: 0 auto;
 }
 
-/* ── Page header ── */
+/* Page header */
 .profile-header {
     display: flex;
     align-items: center;
@@ -44,7 +44,7 @@
         transform: translateY(-1px);
     }
 
-/* ── Card ── */
+/* Card */
 .profile-card {
     background: #FFFFFF;
     max-width : 600px;
@@ -54,7 +54,7 @@
     overflow: hidden;
 }
 
-/* ── Avatar banner ── */
+/* Avatar banner */
 .card-banner {
     background: #E5E3DD;
     padding: 1.5rem;
@@ -123,7 +123,7 @@
     background: currentColor;
 }
 
-/* ── Field rows ── */
+/* Field rows */
 .fields {
     padding: 0 1.5rem;
 }
@@ -170,7 +170,7 @@
         font-size: 13px;
     }
 
-/* ── Card footer ── */
+/* Card footer */
 .card-footer {
     padding: 1rem 1.5rem;
     border-top: 1px solid rgba(229, 227, 221, 0.7);
@@ -178,7 +178,7 @@
     justify-content: flex-end;
 }
 
-/* ── Alerts ── */
+/* Alerts */
 .alert {
     padding: 14px 16px;
     border-radius: 10px;
@@ -214,7 +214,7 @@
     border: 1px solid #E5E3DD;
 }
 
-/* ── Edit modal ── */
+/* Edit modal */
 .modal-overlay {
     position: fixed;
     inset: 0;
@@ -299,7 +299,7 @@
     padding: 1.25rem 1.5rem 1.5rem;
 }
 
-/* ── Tag (reused from help page) ── */
+/* Tag (reused from help page) */
 .tag {
     font-size: 11px;
     background: #F7F6F4;

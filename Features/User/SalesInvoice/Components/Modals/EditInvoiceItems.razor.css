@@ -6,9 +6,7 @@
     padding: 0;
 }
 
-/* =========================
-   OVERLAY + MODAL BOX
-========================= */
+/* OVERLAY + MODAL BOX */
 #edit-items-modal-overlay.modal-overlay {
     position: fixed;
     inset: 0;
@@ -33,9 +31,7 @@
     flex-direction: column;
 }
 
-/* =========================
-   HEADER
-========================= */
+/* HEADER */
 .modal-header {
     margin-bottom: 0;
     background: #1B1B1F;
@@ -74,9 +70,7 @@
     color: #9A9A9E;
 }
 
-/* =========================
-   BODY
-========================= */
+/* BODY */
 .modal-body {
     padding: 22px 26px 24px;
     overflow-y: auto;
@@ -163,9 +157,7 @@ select {
     font-weight: 500;
 }
 
-/* =========================
-   ACTIONS
-========================= */
+/* ACTIONS */
 .modal-actions {
     display: flex;
     align-items: center;
@@ -221,9 +213,7 @@ select {
         filter: brightness(1.06);
     }
 
-/* =========================
-   HELP TEXT
-========================= */
+/* HELP TEXT */
 .modal-help {
     display: flex;
     align-items: center;
@@ -238,9 +228,7 @@ select {
         font-size: 13px;
     }
 
-/* =========================
-   QUEUED ITEMS
-========================= */
+/* QUEUED ITEMS */
 .modal-queue {
     margin-top: 20px;
     padding-top: 18px;

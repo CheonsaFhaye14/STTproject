@@ -137,10 +137,10 @@
     [Parameter] public bool ShowError { get; set; } = true;
     [Parameter] public bool AllowCustomValue { get; set; } = false;
 
-    /// <summary>Most rows rendered in the dropdown. Keeps big lists fast.</summary>
+    // Most rows rendered in the dropdown.
     [Parameter] public int MaxResults { get; set; } = 50;
 
-    /// <summary>How long typing must pause before the list is filtered.</summary>
+    // How long typing must pause before the list is filtered.
     [Parameter] public int DebounceMs { get; set; } = 150;
 
     private string SearchText { get; set; } = string.Empty;
@@ -154,7 +154,7 @@
     private ElementReference InputElement;
     private CancellationTokenSource? debounce;
 
-    // ── Cached text/value per item (built once per Items list) ────────────
+    // Cached text/value per item (built once per Items list)
     private (TItem Item, string Text, string Value)[]? index;
     private IEnumerable<TItem>? indexedFor;
 
@@ -187,7 +187,7 @@
         return null;
     }
 
-    // ── Sync with the parent only when something actually changed ─────────
+    // Sync with the parent only when something actually changed
     private string? lastSyncedValue;
     private IEnumerable<TItem>? lastItems;
 

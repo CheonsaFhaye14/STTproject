@@ -8,9 +8,7 @@ namespace STTproject.Features.User.SalesInvoice.Services;
 
 public sealed class InvoiceDataValidator
 {
-    /// <summary>
-    /// The registry is the one definition of what a Sales Invoice template must map, so this only asks it.
-    /// </summary>
+    // The registry is the one definition of what a Sales Invoice template must map, so this only asks it.
     public static (bool IsValid, string ErrorMessage) ValidateRequiredHeaders(
         IReadOnlyDictionary<string, int> headers)
     {
@@ -25,11 +23,7 @@ public sealed class InvoiceDataValidator
         => TryResolveCustomer(customerCode, customerName, province, cityMunicipality, customerType, address, customerByCode, allCustomers,
         out customer, out suggestions, out _);
 
-    /// <summary>
-    /// Resolves the file's customer to one Customer row. A customer is one row per (Subd, Customer Code); how the subdistributor
-    /// identifies it (its own code and/or store name) lives in Customer.SubdCustomers, so <paramref name="allCustomers"/> must be
-    /// loaded with SubdCustomers included.
-    /// </summary>
+    // Resolves the file's customer to one Customer row.
     public static bool TryResolveCustomer(string customerCode, string customerName, string? province, string? cityMunicipality, string? customerType,
         string? address, IReadOnlyDictionary<string, Data.Customer> customerByCode, IEnumerable<Data.Customer> allCustomers,
         out Data.Customer? customer, out List<Data.Customer>? suggestions, out List<Data.Customer>? ambiguousCandidates)
@@ -50,7 +44,7 @@ public sealed class InvoiceDataValidator
                 return true;
             }
 
-            // STEP 1.5: Not a CustomerCode — the import may instead reference the subdistributor's own code for this customer.
+            // STEP 1.5: Not a CustomerCode.
             var subdCodeMatches = allCustomersList
                 .Where(c => HasSubdCode(c, normalizedCode))
                 .ToList();
@@ -101,8 +95,7 @@ public sealed class InvoiceDataValidator
             }
         }
 
-        // STEP 1.9: The file has no customer code, only a name. If exactly one customer carries that name as a subd store
-        // name (an admin mapping, or one remembered from a confirmed import), use it before fuzzy name matching.
+        // STEP 1.9: The file has no customer code, only a name.
         if (candidates.Count == 0 && string.IsNullOrWhiteSpace(customerCode) && !string.IsNullOrWhiteSpace(customerName))
         {
             var searchSubdName = NormalizeCustomerLookup(customerName);
@@ -210,8 +203,7 @@ public sealed class InvoiceDataValidator
                     candidates = hintFiltered;
             }
 
-            // STEP 2.6: Compact fallback — strips all spaces
-            // handles CHICO'S STORE → "chicosstore" matching CHICO S STORE → "chicosstore"
+            // STEP 2.6: Compact fallback.
             if (candidates.Count == 0)
             {
                 var compactSearch = NormalizeCustomerLookupCompact(customerName);
@@ -353,7 +345,7 @@ public sealed class InvoiceDataValidator
             return false;
         }
 
-        // Priority 2: If NetAmount is provided, infer from its sign. Zero counts as Invoice.
+        // Priority 2: If NetAmount is provided, infer from its sign.
         if (netAmount.HasValue)
         {
             normalizedOrderType = netAmount.Value < 0 ? "Credit" : "Invoice";
@@ -485,9 +477,7 @@ public sealed class InvoiceDataValidator
             }
         }
 
-        // STEP 1.5: The generated template's item picker (column E) stores the item as a
-        // combined "Code - Name" string with no separate SkuCode column, so when skuCode
-        // is empty, try pulling the leading code segment out of itemName and matching by SKU.
+        // STEP 1.5: The generated template's item picker.
         if (string.IsNullOrWhiteSpace(skuCode) && !string.IsNullOrWhiteSpace(itemName))
         {
             var extractedCode = ExtractLeadingCode(itemName);
@@ -585,11 +575,7 @@ public sealed class InvoiceDataValidator
         return trimmed == "-" || trimmed == "–" || trimmed.Equals("n/a", StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>
-    /// The file's own UOM text, bracketed part preferred ("Pack [CS]" → "CS"). No unit is ever guessed:
-    /// split quantity columns imply their unit themselves, and which spellings mean the same unit is up to
-    /// the admin's UOM synonym groups. The split-quantity parameters are kept only so existing callers compile.
-    /// </summary>
+    // The file's own UOM text, bracketed part preferred ("Pack [CS]" → "CS").
     public static bool ResolveUom(
         string? unitOfMeasure,
         out string resolvedUom,
@@ -636,8 +622,7 @@ public sealed class InvoiceDataValidator
 
         if (matches.Count > 1)
         {
-            // Same UOM name configured more than once for this item — not missing,
-            // just ambiguous. Surface as a WARNING and let the user pick.
+            // Same UOM name configured more than once for this item — not missing, just ambiguous.
             ambiguousMatches = matches;
             uom = matches.OrderBy(u => u.ItemsUomId).First();
             return true;
@@ -666,10 +651,7 @@ public sealed class InvoiceDataValidator
         return false;
     }
 
-    /// <summary>
-    /// A single Quantity column with its Unit of Measure. Split quantity columns (Case/Dozen/Piece/In-Box) are read
-    /// row by row in the import itself, so their parameters here are unused and kept only so existing callers compile.
-    /// </summary>
+    // A single Quantity column with its Unit of Measure.
     public static bool TryResolveQuantity(
         int? quantity,
         string? unitOfMeasure,
@@ -826,7 +808,7 @@ public sealed class InvoiceDataValidator
         return dashIndex >= 0 ? value[(dashIndex + 3)..].Trim() : value.Trim();
     }
 
-    // Each customer is one row now, so a set of candidates is "one customer" only when it holds a single CustomerId.
+    // Each customer is one row now.
     private static bool TryCollapseToSingleLogicalCustomer(List<Data.Customer> candidates, out Data.Customer? customer)
     {
         if (candidates.Count == 0)

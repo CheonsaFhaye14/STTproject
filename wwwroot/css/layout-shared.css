@@ -1,6 +1,5 @@
 /* Shared layout styles for both User and Admin shells */
-/* Exactly one screen tall: the window never scrolls, only .main-content does,
-   so the sidebar and top bar always stay in place. */
+/* Exactly one screen tall: the window never scrolls, only .main-content does. */
 .layout-container {
     height: 100vh;
     height: 100dvh;            /* mobile: ignores the browser address bar */
@@ -383,9 +382,7 @@
     height: 18px;
 }
 
-/* =========================
-   RESPONSIVE
-========================= */
+/* RESPONSIVE */
 @media (max-width: 500px) {
     .user-topbar {
         padding: 0 14px;

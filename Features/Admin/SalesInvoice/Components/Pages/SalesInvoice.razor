@@ -97,7 +97,7 @@
     private int totalCount = 0;
     private int? editInvoiceId;
 
-    // ── Table events ──────────────────────────────────────────────────────────
+    // Table events
 
     private async Task OnTableLoaded()
     {
@@ -107,7 +107,7 @@
 
     private void OnCountChanged(int count) => totalCount = count;
 
-    // ── More menu ─────────────────────────────────────────────────────────────
+    // More menu
 
     private bool showMoreMenu = false;
 
@@ -132,7 +132,7 @@
         showRecalc = true;
     }
 
-    // ── Open / close ──────────────────────────────────────────────────────────
+    // Open / close
 
     private void OpenAddModal()
     {
@@ -150,7 +150,7 @@
     private void CancelConfirm() => showConfirmModal = false;
     private void CancelAddModal() => showAddModal = false;
 
-    // ── Save ──────────────────────────────────────────────────────────────────
+    // Save
 
     private async Task ConfirmSave()
     {

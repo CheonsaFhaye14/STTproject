@@ -6,7 +6,7 @@
     <ChildContent>
         <div class="rc-root @(HasPreview ? "full" : "")">
 
-            @* ── Main tabs ─────────────────────────────────────────────── *@
+            @* Main tabs *@
             <div class="rc-tabs" role="tablist">
                 <button type="button" role="tab" class="rc-tab @(tab == "recalc" ? "on" : "")"
                         @onclick='() => SetTab("recalc")'>Recalculate</button>
@@ -15,7 +15,7 @@
                     class="rc-tab-count">(@history.Count)</span></button>
                 </div>
 
-                @* ── Tab 1: Recalculate ────────────────────────────────────── *@
+                @* Tab 1: Recalculate *@
                 <section class="rc-section @(tab != "recalc" ? "rc-hidden" : "")">
 
                     @if (!HasPreview)
@@ -108,7 +108,7 @@
                                             </div>
                                         </div>
 
-                                        @* ── Pane: Invoices affected ───────────────────── *@
+                                        @* Pane: Invoices affected *@
                                         <div class="rc-pane @(rtab != "inv" ? "rc-hidden" : "")">
                                             <div class="rc-tools">
                                                 <input type="search" class="rc-search" placeholder="Search invoice or customer…"
@@ -245,7 +245,7 @@
                                             </div>
                                         </div>
 
-                                        @* ── Pane: Biggest changes by item ─────────────── *@
+                                        @* Pane: Biggest changes by item *@
                                         <div class="rc-pane @(rtab != "top" ? "rc-hidden" : "")">
                                             <div class="rc-tscroll">
                                                 @if (!preview.TopChanges.Any())
@@ -281,7 +281,7 @@
                                             </div>
                                         </div>
 
-                                        @* ── Pane: Can't be priced ─────────────────────── *@
+                                        @* Pane: Can't be priced *@
                                         @if (preview.Issues.Any())
                                         {
                                             <div class="rc-pane @(rtab != "iss" ? "rc-hidden" : "")">
@@ -367,7 +367,7 @@
                                 }
                             </section>
 
-                            @* ── Tab 2: Applied runs ───────────────────────────────────── *@
+                            @* Tab 2: Applied runs *@
                             <section class="rc-section history @(tab != "history" ? "rc-hidden" : "")">
                                 <div class="rc-pane flat">
                                     @if (!history.Any())
@@ -675,7 +675,7 @@ month!.Value, 1):MMMM yyyy}"
         await OnClose.InvokeAsync();
     }
 
-    // ── Invoices affected ────────────────────────────────────────────────────
+    // Invoices affected
     private const int InvPageSize = 20;
     private List<RecalcInvoiceChangeRow> invoices = new();
     private List<RecalcLineChangeRow> expandedLines = new();
@@ -764,7 +764,7 @@ month!.Value, 1):MMMM yyyy}"
         }
     }
 
-    // ── Can't be priced: items per reason ───────────────────────────────────
+    // Can't be priced: items per reason
     private string? expandedIssue;
     private List<RecalcIssueItemRow> issueItems = new();
     private bool issueItemsLoading;

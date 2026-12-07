@@ -15,19 +15,18 @@ namespace STTproject.Features.Admin.PriceIncrease.Services
           Task<PriceIncreaseTableListDto?> GetPriceIncreaseByIdAsync(int id);
           Task<IReadOnlyList<CompanyItemDropdownItem>> GetCompanyItemsForDropdownAsync();
           Task<(bool success, string? error)> ScheduleIncreaseAsync(AddPriceIncreaseDto dto);
-          /// <summary>Edits any price change (pending or applied); rebuilds the price chain and re-syncs the item's price.</summary>
+          // Edits any price change (pending or applied); rebuilds the price chain and re-syncs the item's price.
           Task<(bool success, string? error)> UpdatePriceChangeAsync(int companyItemPriceHistoryId, decimal priceIncreaseAmount, DateTime effectivityDate, int? updatedBy);
-          /// <summary>Deletes any price change (pending or applied); rebuilds the price chain and re-syncs the item's price.</summary>
+          // Deletes any price change (pending or applied).
           Task<(bool success, string? error)> DeletePriceChangeAsync(int companyItemPriceHistoryId, int? updatedBy = null);
-          /// <summary>Invoice lines priced from this change.</summary>
+          // Invoice lines priced from this change.
           Task<int> CountInvoiceLinesUsingAsync(int companyItemPriceHistoryId);
-          /// <summary>"By company item" view: one row per item with price changes.</summary>
-          /// <summary>Summary of one company item for its price history (null if the item doesn't exist).</summary>
+          // "By company item" view: one row per item with price changes.
           Task<CompanyItemPriceSummaryDto?> GetCompanyItemSummaryAsync(int companyItemId);
           Task<(IEnumerable<CompanyItemPriceSummaryDto> Items, int TotalCount)> GetCompanyItemSummaryPagedAsync(
               int page, int pageSize, string? search, string? status, string? principal,
               string? sortColumn = "CreatedDate", bool sortAscending = false);
-          /// <summary>Every price change of one company item, newest first.</summary>
+          // Every price change of one company item, newest first.
           Task<IReadOnlyList<PriceIncreaseTableListDto>> GetCompanyItemHistoryAsync(int companyItemId);
           Task<(bool success, string? error)> UpdatePendingIncreaseAsync(int companyItemPriceHistoryId, decimal priceIncreaseAmount, DateTime effectivityDate, int? updatedBy);
           Task<(bool success, string? error)> CancelPendingIncreaseAsync(int companyItemPriceHistoryId);

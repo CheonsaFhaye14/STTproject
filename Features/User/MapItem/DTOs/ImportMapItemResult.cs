@@ -104,10 +104,10 @@ public sealed class PreparedItemGroup
 	public decimal? ApplicableStockPrice { get; set; }
 	public string? PriceListLabel { get; set; }
 
-	/// <summary>The company item has a Stock UOM, so this mapped item needs one too.</summary>
+	// The company item has a Stock UOM, so this mapped item needs one too.
 	public bool RequiresStockUom => !string.IsNullOrWhiteSpace(CompanyStockUomName);
 
-	/// <summary>True when the stock UOM requirement is met, or there is no requirement.</summary>
+	// True when the stock UOM requirement is met, or there is no requirement.
 	public bool StockUomReady => !RequiresStockUom || HasStockUom;
 
 	private const decimal PriceTolerance = 0.01m;
@@ -117,7 +117,7 @@ public sealed class PreparedItemGroup
 	public bool HasPendingStockPrice => Rows.Any(r => r.IsStockUom && r.HasPricePrompt && r.PriceChoice == PriceChoice.Undecided);
 	public bool HasPendingOtherPrices => Rows.Any(r => !r.IsStockUom && r.HasPricePrompt && r.PriceChoice == PriceChoice.Undecided);
 
-	/// <summary>True when a bulk choice for this scope would change something on this item.</summary>
+	// True when a bulk choice for this scope would change something on this item.
 	public bool HasPendingPrices(PriceScope scope) => scope switch
 	{
 		PriceScope.StockOnly => HasPendingStockPrice,
@@ -236,10 +236,7 @@ public sealed class PreparedItemGroup
 		}
 	}
 
-	/// <summary>
-	/// Units that can be the stock UOM: those that mean the company stock UOM (CS = CASE and so on) and have a piece count.
-	/// Conversions are saved relative to it, so no other unit can be chosen.
-	/// </summary>
+	// Units that can be the stock UOM.
 	public List<string> StockUomOptions => Rows
 		.Where(r => !string.IsNullOrWhiteSpace(r.UomName) && r.Conversion is > 0
 					&& (!RequiresStockUom
@@ -255,12 +252,12 @@ public sealed class PreparedItemGroup
 		if (match is null)
 			return $"The stock UOM must be the company stock UOM ({CompanyStockUomName}) with a piece count.";
 
-		// Confirming the stock UOM already in use keeps the price decisions. Changing it resets them.
+		// Confirming the stock UOM already in use keeps the price decisions.
 		var sameStock = string.Equals(StockUomName, match, StringComparison.OrdinalIgnoreCase);
 
 		foreach (var row in Rows)
 		{
-			// A piece stock UOM: a same-named row of more than 1 piece is a bundle (buy 1 take 1), not the stock UOM.
+			// A piece stock UOM: a same-named row of more than 1 piece is a bundle.
 			row.IsStockUom = string.Equals(row.UomName?.Trim(), match, StringComparison.OrdinalIgnoreCase)
 				&& (STTproject.Features.User.MapItem.Services.StockUomSuggester.Canon(CompanyStockUomName) != "PIECE"
 					|| row.Conversion is null || row.Conversion == 1);

@@ -1,4 +1,4 @@
-@* Last check before moving invoice lines: where they go, how totals change, what gets deleted. Styles: wwwroot/css/retire-dialog.css *@
+@* Last check before moving invoice lines: where they go, how totals change, what gets deleted. *@
 
 <RetireConfirm Title="@(Queued ? "Move these lines on Update?" : "Move these invoice lines?")" Icon="ti ti-arrow-right"
                ConfirmText="@ConfirmText" BusyText="Moving…" Busy="Busy" OnBack="OnBack" OnConfirm="OnConfirm">
@@ -42,7 +42,7 @@
     [Parameter, EditorRequired] public TransferPreview Preview { get; set; } = default!;
     [Parameter] public string Target { get; set; } = string.Empty;
     [Parameter] public string Deleted { get; set; } = string.Empty;
-    /// <summary>The target isn't saved yet: the move is queued for the item's Update.</summary>
+    // The target isn't saved yet: the move is queued for the item's Update.
     [Parameter] public bool Queued { get; set; }
     [Parameter] public bool Busy { get; set; }
     [Parameter] public EventCallback OnBack { get; set; }

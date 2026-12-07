@@ -14,8 +14,7 @@ public sealed class ResolvedWorksheet
     public int HeaderRowCount { get; init; } = 1;
     public ColumnResolution? Columns { get; init; }
 
-    // Why this sheet can't be read as configured: empty sheet, no header row, required columns missing,
-    // ambiguous columns. Unprefixed; the caller adds the sheet label when it flattens them.
+    // Why this sheet can't be read as configured.
     private readonly List<PlanError> _problems = new();
 
     public IReadOnlyList<string> Problems => _problems.Select(p => p.Message).ToList();
@@ -32,34 +31,30 @@ public sealed class ResolvedWorksheet
     public IXLWorksheet Worksheet => Inspection.Worksheet;
     public string Label => TemplateSheet.SheetLabel;
 
-    /// <summary><see cref="Problems"/> ready to show, each naming the sheet (some already do).</summary>
+    // Problems ready to show, each naming the sheet (some already do).
     public IEnumerable<string> ProblemMessages => ProblemErrors.Select(p => p.Message);
 
-    /// <summary>First row after the header block; 0 when there is no header row.</summary>
+    // First row after the header block; 0 when there is no header row.
     public int FirstDataRow => HeaderRow is null ? 0 : HeaderRow.Value + HeaderRowCount;
 
-    /// <summary>Fail-closed: any problem means the sheet isn't read. Whether that fails the workbook is the caller's policy.</summary>
+    // Fail-closed: any problem means the sheet isn't read.
     public bool IsReadable => HeaderRow is not null && Columns is not null && _problems.Count == 0;
 }
 
-/// <summary>
-/// What one template makes of one workbook, as far as sheets and columns go: the sheet assignment
-/// (<see cref="WorkbookMatch"/>) plus, for every matched sheet, its header row and column mapping.
-/// Policy (which problems skip a sheet, which fail the file) belongs to the importer, not to this type.
-/// </summary>
+// What one template makes of one workbook, as far as sheets and columns go.
 public sealed class ResolvedWorkbook
 {
     public ResolvedWorkbook(WorkbookMatch match) => Match = match;
 
     public WorkbookMatch Match { get; }
 
-    /// <summary>One entry per matched template sheet, in template order. Missing and ambiguous sheets are in <see cref="Match"/>.</summary>
+    // One entry per matched template sheet, in template order.
     public List<ResolvedWorksheet> Sheets { get; } = new();
 
-    /// <summary>Sheet assignment succeeded (see <see cref="WorkbookMatch.IsEligible"/>). Says nothing about columns.</summary>
+    // Sheet assignment succeeded (see WorkbookMatch.IsEligible).
     public bool IsEligible => Match.IsEligible;
 
-    /// <summary>Workbook-level reasons it can't be used (missing required sheets, ambiguity, truncation).</summary>
+    // Workbook-level reasons it can't be used (missing required sheets, ambiguity, truncation).
     public IReadOnlyList<string> Errors => Match.Errors;
 
     public IReadOnlyList<string> Warnings => Match.Warnings;
@@ -67,7 +62,7 @@ public sealed class ResolvedWorkbook
     public IEnumerable<ResolvedWorksheet> ReadableSheets => Sheets.Where(s => s.IsReadable);
     public IEnumerable<ResolvedWorksheet> ProblemSheets => Sheets.Where(s => !s.IsReadable);
 
-    /// <summary>The strictest reading: eligible, and every matched sheet resolves cleanly.</summary>
+    // The strictest reading: eligible, and every matched sheet resolves cleanly.
     public bool IsFullyReadable => IsEligible && Sheets.Count > 0 && Sheets.All(s => s.IsReadable);
 
     public ResolvedWorksheet? For(ImportTemplateSheetEditDto templateSheet) =>
@@ -79,7 +74,7 @@ public static class WorkbookResolver
     public static ResolvedWorkbook Resolve(ImportTemplateEditDto template, XLWorkbook workbook) =>
         Resolve(template, WorkbookInspector.Inspect(workbook));
 
-    /// <summary>Takes the inspections so a caller that already inspected the workbook doesn't read it twice.</summary>
+    // Takes the inspections so a caller that already inspected the workbook doesn't read it twice.
     public static ResolvedWorkbook Resolve(ImportTemplateEditDto template, IReadOnlyList<WorksheetInspection> inspections)
     {
         var resolved = new ResolvedWorkbook(WorkbookMatcher.Match(template, inspections));
@@ -141,11 +136,7 @@ public static class WorkbookResolver
     }
 }
 
-/// <summary>
-/// Finds the header row of an already-inspected worksheet. Same ranking and acceptance gates as the old
-/// <c>TemplateSheetResolver.DetectHeaderRow</c> (most fields, then most required, then earliest row), but reads
-/// through <see cref="WorksheetInspection"/> so cells are read once.
-/// </summary>
+// Finds the header row of an already-inspected worksheet.
 public static class HeaderRowFinder
 {
     public static HeaderRowMatch? Detect(ImportTemplateSheetEditDto ts, WorksheetInspection sheet)

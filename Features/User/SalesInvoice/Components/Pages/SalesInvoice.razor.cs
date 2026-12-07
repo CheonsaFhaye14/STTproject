@@ -7,7 +7,6 @@ using STTproject.Features.User.SalesInvoice.Components.Modals;
 using STTproject.Features.User.SalesInvoice.Services;
 using STTproject.Models;
 using STTproject.Services;
-using STTproject.Services.Diagnostics;
 using System.Text.Json;
 using STTproject.Features.Pricing;
 
@@ -25,9 +24,6 @@ public partial class SalesInvoice
     private bool showClearConfirmModal = false;
     private int addItemsConfirmCount = 0;
     private string editItemsConfirmMessage = "";
-    private bool showImportConfirmModal = false;
-    private bool showImportResultsModal = false;
-    private DTOs.ImportSalesInvoiceResult? lastImportResult;
     private AddInvoiceItems? addItemsModalRef;
     private EditInvoiceItems? editItemsModalRef;
     private IJSObjectReference? jsModule;
@@ -76,36 +72,6 @@ public partial class SalesInvoice
         showEditItemsModal = false;
         showAddItemsModal = true;
         await PersistDraftAsync();
-    }
-
-    private async Task OpenImportFilePicker()
-    {
-        if (invoice.SubdistributorId <= 0)
-        {
-            errorMessage = "Please select a subdistributor before importing.";
-            showErrorModal = true;
-            StateHasChanged();
-            return;
-        }
-
-        showImportConfirmModal = true;
-        StateHasChanged();
-    }
-
-    private async Task ConfirmImport()
-    {
-        showImportConfirmModal = false;
-        if (jsModule is null)
-        {
-            return;
-        }
-
-        await jsModule.InvokeVoidAsync("clickElement", "#salesinvoice-import-file");
-    }
-
-    private void CancelImport()
-    {
-        showImportConfirmModal = false;
     }
     private async Task HandleImportSalesInvoiceCompletedAsync()
     {
@@ -611,8 +577,6 @@ public partial class SalesInvoice
     {
         if (firstRender)
         {
-            visit?.Mark("first interactive render");
-            using var _ = visit?.Measure("SalesInvoice.FirstRender");
             objRef = DotNetObjectReference.Create(this);
             try
             {
@@ -665,8 +629,7 @@ public partial class SalesInvoice
             }
             catch (JSException ex)
             {
-                // The focus trap is a convenience. If the browser has an old salesinvoice.js (cached from before a
-                // deploy) or the function fails, keep the page working instead of ending the circuit.
+                // The focus trap is a convenience.
                 Console.WriteLine($"SalesInvoice focus trap failed: {ex.Message}");
             }
         }
@@ -674,7 +637,6 @@ public partial class SalesInvoice
 
     public async ValueTask DisposeAsync()
     {
-        visit?.Dispose();
         if (jsModule != null)
         {
             try
@@ -720,18 +682,9 @@ public partial class SalesInvoice
     [Parameter]
     public int? InvoiceId { get; set; }
 
-    [Inject] private PageMetrics Metrics { get; set; } = default!;
-
-    // Performance measurement for this page visit.
-    private PageVisit? visit;
-
-    protected override void OnInitialized() => visit = Metrics.StartVisit("SalesInvoice");
-
     protected override async Task OnParametersSetAsync()
     {
-        using var _ = visit?.Measure("SalesInvoice.OnParametersSet");
-        // Use semaphore to ensure only one OnParametersSetAsync execution at a time
-        // This prevents concurrent DbContext access when parameters change rapidly
+        // Only one load at a time, so the DbContext is never used concurrently.
         if (!await onParametersSetLock.WaitAsync(0))
         {
             // Another execution is already in progress, skip this one
@@ -844,24 +797,13 @@ public partial class SalesInvoice
         }
         catch (Exception ex)
         {
-            // Rethrowing here ends the whole circuit ("unhandled exception ... circuit will be terminated") and
-            // the encoder only sees a dead page. Show the reason instead and keep the page alive.
+            // Rethrowing here ends the whole circuit.
             var baseMsg = ex.GetBaseException()?.Message ?? ex.Message;
             Console.WriteLine($"SalesInvoice._OnParametersSetAsyncInternal EXCEPTION: {ex}");
             errorMessage = $"The invoice page could not load: {baseMsg}";
             showErrorModal = true;
             isLoading = false;
         }
-    }
-
-    private string GetComponentKey()
-    {
-        if (InvoiceId.HasValue && InvoiceId.Value > 0)
-        {
-            return $"invoice-{InvoiceId.Value}";
-        }
-
-        return $"subd-{SubDistributorId}";
     }
 
     async Task UpdateSubdDisplay(SubDistributor s)
@@ -945,21 +887,7 @@ public partial class SalesInvoice
             await InvokeAsync(StateHasChanged);
         }
     }
-
-    private async Task HandleDownloadErrorReport()
-    {
-        if (lastImportResult == null) return;
-
-        var bytes = downloadTemplateService.GenerateErrorReportExcel(lastImportResult);
-        var fileName = $"SalesInvoice-Import-Errors-{DateTime.Now:yyyyMMdd-HHmmss}.xlsx";
-
-        await JS.InvokeVoidAsync(
-            "downloadFileFromBytes",
-            fileName,
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            Convert.ToBase64String(bytes));
-    }
-    // ── Pricing (company price on the invoice date x UOM conversion) ────────
+    // Pricing (company price on the invoice date x UOM conversion)
     private Dictionary<int, UomPriceInfo> uomPrices = new();
 
     private bool IsCreditInvoice =>

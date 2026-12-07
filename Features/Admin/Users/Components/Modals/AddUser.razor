@@ -86,10 +86,6 @@
     private string? Password { get; set; }
     private bool showPassword = false;
     private bool isViewMode = false;
-    private ElementReference fullNameInput;
-    private ElementReference emailInput;
-    private ElementReference userNameInput;
-    private ElementReference RoleSelect;
     private string? FullName { get; set; }
     private string? Email { get; set; }
     private string? UserName { get; set; }
@@ -129,13 +125,6 @@
                 // Audit
                 CreatedDate = user.CreatedDate;
                 UpdatedDate = user.UpdatedDate;
-                @*
-                CreatedById = user.CreatedBy;
-                UpdatedById = user.UpdatedBy;
-                CreatedByName = await AdminUserService.GetUserNameByIdAsync(user.CreatedBy);
-                if (user.UpdatedBy != null)
-                    UpdatedByName = await AdminUserService.GetUserNameByIdAsync(user.UpdatedBy);
-                    *@
 
             }
         }
@@ -170,7 +159,6 @@
         Errors = await UserValidations.ValidateAddUserAsync(userToValidate);
 
         // Password is required when creating a new user.
-        // For edits, it's optional (blank = keep current password).
         if (!isEdit && string.IsNullOrWhiteSpace(Password))
         {
             Errors[UserValidations.AddUser.password.Key] = UserValidations.AddUser.password.ErrorMessage;
@@ -239,8 +227,7 @@
             when (ex.InnerException is Microsoft.Data.SqlClient.SqlException sqlEx &&
                   (sqlEx.Number == 2601 || sqlEx.Number == 2627))
         {
-            // 2601: duplicate key in a unique INDEX
-            // 2627: duplicate key in a unique/primary KEY CONSTRAINT
+            // 2601: duplicate key in a unique INDEX 2627: duplicate key in a unique/primary KEY CONSTRAINT
             Errors[UserValidations.AddUser.username.Key] =
                 "This Username already exists.";
             ShowValidationErrors = true;
@@ -249,8 +236,7 @@
         }
         catch (Exception)
         {
-            // Catch-all so unexpected errors surface in the confirm modal
-            // instead of crashing the Blazor circuit.
+            // Catch-all so unexpected errors surface in the confirm modal instead of crashing the Blazor circuit.
             return (false, "Something went wrong while saving. Please try again.");
         }
         finally
@@ -264,41 +250,6 @@
         if (onCancel.HasDelegate)
             return onCancel.InvokeAsync();
         return Task.CompletedTask;
-    }
-    private bool isSendingPassword;
-    private string? passwordResetMessage;
-
-    private async Task ResetPasswordAndSendEmail()
-    {
-        if (UserId == null) return;
-
-        // must have an email
-        if (string.IsNullOrWhiteSpace(Email))
-        {
-            passwordResetMessage = "⚠️ No email on this user — cannot send password.";
-            return;
-        }
-
-        isSendingPassword = true;
-        passwordResetMessage = null;
-
-        var newPass = GenerateRandomPassword();
-
-        var dto = new UserUpdateDto
-        {
-            UserId = UserId!.Value,
-            FullName = FullName,
-            Email = Email,
-            UserName = UserName,
-            Role = Role,
-            IsActive = IsActive,
-            Password = newPass, // service will hash + email this
-        };
-
-        await AdminUserService.UpdateUserAsync(dto);
-
-        isSendingPassword = false;
-        passwordResetMessage = $"✅ New password sent to {Email}";
     }
 
     private static string GenerateRandomPassword(int length = 12)

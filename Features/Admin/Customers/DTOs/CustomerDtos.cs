@@ -45,7 +45,7 @@ namespace STTproject.Features.Admin.Customers.DTOs
         public int? ZipCode { get; set; }
         public int? CreatedBy { get; set; }
 
-        // How the subdistributor identifies this customer. Blank pairs are ignored.
+        // How the subdistributor identifies this customer.
         public List<SubdMappingDto> Mappings { get; set; } = new();
     }
 
@@ -55,7 +55,7 @@ namespace STTproject.Features.Admin.Customers.DTOs
         public int? UpdatedBy { get; set; }
     }
 
-    // One SubdCustomer row. SubdCustomerId = 0 means new.
+    // One SubdCustomer row.
     public class SubdMappingDto
     {
         public int SubdCustomerId { get; set; }
@@ -148,7 +148,6 @@ namespace STTproject.Features.Admin.Customers.DTOs
         private static bool Blank(string? s) => string.IsNullOrWhiteSpace(s) || s.Trim() == "0";
 
         // Returns a list like "City: Manila → MUNTINLUPA CITY".
-        // It only changes the customer when commit is true, so the same method works for the preview and the save.
         public List<string> Apply(STTproject.Data.Customer c, bool commit)
         {
             var changes = new List<string>();
@@ -214,9 +213,7 @@ namespace STTproject.Features.Admin.Customers.DTOs
         public PreparedCustomerGroup(List<CustomerImportRowResult> rows) => Rows = rows ?? new();
     }
 
-    // ExactDuplicate   the customer already has this subd mapping (or the row has no mapping and the customer exists)
-    // AddMapping       the customer exists; this subd mapping is new and will be added to it
-    // MappingConflict  this subd mapping already belongs to a different customer in the same subdistributor
+    // ExactDuplicate the customer already has this subd mapping.
     public enum ImportMatchType { None, ExactDuplicate, AddMapping, MappingConflict }
     public sealed record ImportMatchResult(ImportMatchType MatchType, int? ExistingCustomerId, string? OwnerCustomerCode = null);
     public sealed record CustomerImportIssue(int RowNumber, string CustomerCode, string Message);

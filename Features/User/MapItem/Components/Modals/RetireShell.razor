@@ -1,4 +1,4 @@
-@* Frame of the retire / delete pop-ups: dark header with an icon, body, footer. Styles: wwwroot/css/retire-dialog.css *@
+@* Frame of the retire / delete pop-ups: dark header with an icon, body, footer. *@
 
 <div class="rd-overlay">
     <div class="rd-box @(Wide ? "rd-wide" : null)" role="dialog" aria-modal="true" @onclick:stopPropagation="true">
@@ -31,6 +31,6 @@
     [Parameter] public EventCallback OnClose { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
     [Parameter] public RenderFragment? Footer { get; set; }
-    /// <summary>Shown over the whole box (a confirm step).</summary>
+    // Shown over the whole box (a confirm step).
     [Parameter] public RenderFragment? Overlay { get; set; }
 }

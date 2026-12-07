@@ -23,7 +23,7 @@
     flex-direction: column;
 }
  
-/* ── Modal header ── */
+/* Modal header */
 ::deep .modal-header-ent {
     display: flex;
     align-items: center;
@@ -84,7 +84,7 @@
     background: rgba(255, 255, 255, 0.12);
 }
  
-/* ── Modal body ── */
+/* Modal body */
 ::deep .modal-body-ent {
     padding: 1.1rem 1.4rem;
     display: flex;
@@ -114,7 +114,7 @@
     gap: 8px;
 }
  
-/* ── Stat bar ── */
+/* Stat bar */
 ::deep .stat-bar {
     display: flex;
     flex-direction: row;
@@ -151,7 +151,7 @@
 ::deep .sc-val.sc-warn { color: #6B5410; }
 ::deep .sc-val.sc-er { color: #791F1F; }
  
-/* ── Total rows card as a sheet-breakdown toggle ── */
+/* Total rows card as a sheet-breakdown toggle */
 ::deep button.sc-click {
     appearance: none;
     text-align: left;
@@ -243,7 +243,7 @@
     font-weight: 600;
 }
 
-/* ── Success banner ── */
+/* Success banner */
 ::deep .success-banner {
     display: flex;
     align-items: center;
@@ -280,7 +280,7 @@
     margin-top: 2px;
 }
  
-/* ── Global alert ── */
+/* Global alert */
 ::deep .global-alert {
     display: flex;
     align-items: flex-start;
@@ -323,7 +323,7 @@
     gap: 6px;
 }
  
-/* ── Tabs ── */
+/* Tabs */
 ::deep .tabs {
     display: flex;
     gap: 3px;
@@ -381,7 +381,7 @@
 ::deep .dot-warn { background: #C9A227; }
 ::deep .dot-er { background: #E24B4A; }
  
-/* ── Search, sort and error filter ── */
+/* Search, sort and error filter */
 ::deep .search-sort-bar {
     display: flex;
     gap: 6px;
@@ -452,7 +452,7 @@
     box-shadow: 0 0 0 2px rgba(201, 162, 39, 0.12);
 }
  
-/* ── Select all ready panel ── */
+/* Select all ready panel */
 ::deep .rp-panel {
     padding: 8px 10px;
     border: 1px solid var(--border-color, #e8e2d9);
@@ -490,7 +490,7 @@
     color: #9C968A;
 }
  
-/* ── Result cards: state rail ── */
+/* Result cards: state rail */
 ::deep .import-results .icard {
     border: 2px solid #cfcabf;
     border-left: 3px solid #EBE7DC;
@@ -504,7 +504,7 @@
 ::deep .import-results .icard.is-warn { border-left-color: #D9B24A; }
 ::deep .import-results .icard.is-er { border-left-color: #E59A94; }
  
-/* ── Card header ── */
+/* Card header */
 ::deep .import-results .ich {
     display: flex;
     align-items: center;
@@ -628,7 +628,7 @@
     transform: rotate(180deg);
 }
  
-/* ── Status badges ── */
+/* Status badges */
 ::deep .badge {
     display: inline-flex;
     align-items: center;
@@ -646,7 +646,7 @@
 ::deep .badge-needs-review { background: #F5EECB; color: #6B5410; }
 ::deep .badge-confirmed { background: #F5EECB; color: #6B5410; flex-shrink: 0; }
  
-/* ── Decision strip (right under the header) ── */
+/* Decision strip (right under the header) */
 ::deep .strip {
     display: flex;
     flex-direction: column;
@@ -760,7 +760,7 @@
     cursor: not-allowed;
 }
  
-/* ── Notes under the header ── */
+/* Notes under the header */
 ::deep .nb {
     display: flex;
     gap: 8px;
@@ -778,7 +778,7 @@
     flex-shrink: 0;
 }
  
-/* ── Error message: one line, no nested box ── */
+/* Error message: one line, no nested box */
 ::deep .em {
     display: flex;
     align-items: center;
@@ -832,7 +832,7 @@
     border-color: #E8D48A;
 }
  
-/* ── Card body ── */
+/* Card body */
 ::deep .icb {
     padding: 0.6rem 0.85rem;
     background: #fff;
@@ -863,7 +863,7 @@
     overflow-wrap: anywhere;
 }
  
-/* ── Items table ── */
+/* Items table */
 ::deep .itbl-wrap {
     overflow-x: auto;
     width: 100%;
@@ -937,7 +937,7 @@
     color: #1F6B4A;
 }
  
-/* ── Footer: what selection means for this card ── */
+/* Footer: what selection means for this card */
 ::deep .ft {
     padding: 4px 14px;
     font-size: 11.5px;
@@ -949,7 +949,7 @@
 ::deep .ft.ft-ok { color: #1F6B4A; }
 ::deep .ft.ft-er { color: #A32D2D; }
  
-/* ── Misc ── */
+/* Misc */
 ::deep .row-tag {
     font-size: 10px;
     font-weight: 600;
@@ -1050,7 +1050,7 @@
     cursor: not-allowed;
 }
  
-/* ── Modal footer ── */
+/* Modal footer */
 ::deep .modal-footer-ent {
     display: flex;
     align-items: center;
@@ -1103,7 +1103,7 @@
     cursor: not-allowed;
 }
  
-/* ── Download report pop-up ── */
+/* Download report pop-up */
 ::deep .dl-modal {
     max-width: 520px;
     width: 100%;
@@ -1330,7 +1330,7 @@
     }
 }
 
-/* ── Responsive layout ── */
+/* Responsive layout */
 @media (max-width: 700px) {
     #import-sales-invoice-overlay.modal-overlay {
         padding: 8px;
@@ -1418,7 +1418,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
 }
-/* ── Import failed: worksheet cards ── */
+/* Import failed: worksheet cards */
 ::deep .global-alert-sub {
     font-size: 12px;
     color: #791F1F;
@@ -1527,7 +1527,7 @@
     margin-top: 0.25rem;
 }
 
-/* ── Import failed: how to fix ── */
+/* Import failed: how to fix */
 ::deep .fix-box {
     background: #F7F5EE;
     border: 0.5px solid #D9D5C6;
@@ -1575,7 +1575,7 @@
 ::deep .sb-count.sb-zero {
     color: #9C968A;
 }
-/* ── Company amount vs file amount ── */
+/* Company amount vs file amount */
 ::deep .ch.ch-diff { display: inline-flex; align-items: center; gap: 3px; font-weight: 600; }
 ::deep .ch.ch-diff i { font-size: 12px; }
 ::deep .ch.diff-zero { background: #E3F3EA; color: #1F6B4A; border-color: #A3DCC8; }

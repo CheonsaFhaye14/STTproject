@@ -6,13 +6,7 @@ using System.Text.Json;
 
 namespace STTproject.Services;
 
-/// <summary>
-/// Deterministic SHA-256 of an error's evidence JSON (ImportErrorBatch.DataJson shape). Pure: no database, no clock.
-/// The stored evidence text is never changed; only the hash is computed from a canonical form of it:
-/// object keys sorted ordinally, "AffectedRows" sorted by (SheetIndex, RowNumber), no whitespace, versioned prefix.
-/// Because the sheet name, row number, invoice, header names and cell values are all inside AffectedRows, any change
-/// to any of them gives a different hash. Unparseable legacy JSON is hashed as-is with a distinct prefix.
-/// </summary>
+// Deterministic SHA-256 of an error's evidence JSON (ImportErrorBatch.DataJson shape).
 public static class ImportEvidenceHasher
 {
     public const string Version = "v1";
@@ -28,14 +22,14 @@ public static class ImportEvidenceHasher
         SkipValidation = true
     };
 
-    /// <summary>Uppercase hex SHA-256 (same style as the error fingerprint). Null or blank evidence hashes as an empty payload.</summary>
+    // Uppercase hex SHA-256 (same style as the error fingerprint).
     public static string Hash(string? dataJson)
     {
         var payload = Canonicalize(dataJson);
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
     }
 
-    /// <summary>The exact text that is hashed. Exposed so the dry-run and a manual check can show it.</summary>
+    // The exact text that is hashed.
     public static string Canonicalize(string? dataJson)
     {
         if (string.IsNullOrWhiteSpace(dataJson)) return RawPrefix;
@@ -47,8 +41,7 @@ public static class ImportEvidenceHasher
         }
         catch (Exception ex) when (ex is JsonException or DuplicatePropertyException)
         {
-            // Not valid JSON, or JSON with a repeated property name in some object: its meaning is ambiguous, so it is not
-            // treated as reliable canonical evidence. It is hashed exactly as stored, under the raw prefix.
+            // Not valid JSON, or JSON with a repeated property name in some object.
             return RawPrefix + dataJson.Trim();
         }
     }
@@ -117,8 +110,7 @@ public static class ImportEvidenceHasher
         }
     }
 
-    // Rows are ordered by (SheetIndex, RowNumber), then by their own canonical text, so the same set of rows always
-    // hashes the same however the importer happened to list them.
+    // Rows are ordered by (SheetIndex, RowNumber).
     private static void WriteSortedRows(Utf8JsonWriter writer, JsonElement rows)
     {
         var items = rows.EnumerateArray()

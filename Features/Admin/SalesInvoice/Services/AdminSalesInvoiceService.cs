@@ -19,7 +19,7 @@ public class AdminSalesInvoiceService : IAdminSalesInvoiceService
         _contextFactory = contextFactory;
         _logger = logger;
     }
-    // ─── User ────────────────────────────────────────────────────────────────
+    // User
 
     public async Task<string?> GetUserNameByIdAsync(int? userId)
     {
@@ -29,10 +29,7 @@ public class AdminSalesInvoiceService : IAdminSalesInvoiceService
         return user?.FullName ?? user?.Username;
     }
 
-    private static string? ResolveUserName(STTproject.Data.User? user)
-        => user?.FullName ?? user?.Username;
-
-    // ─── View ────────────────────────────────────────────────────────────────
+    // View
 
     public async Task<List<SalesInvoiceListRow>> GetSalesInvoicesAsync(
         int subDistributorId,
@@ -108,7 +105,7 @@ public class AdminSalesInvoiceService : IAdminSalesInvoiceService
 
         var query = context.SalesInvoices.AsNoTracking().AsQueryable();
 
-        // ── Filters ───────────────────────────────────────────────────────────
+        // Filters
         if (!string.IsNullOrWhiteSpace(search))
             query = query.Where(si =>
                 si.SalesInvoiceCode.Contains(search) ||
@@ -131,10 +128,10 @@ public class AdminSalesInvoiceService : IAdminSalesInvoiceService
         if (year.HasValue && year.Value > 0)
             query = query.Where(si => si.SalesInvoiceDate.Year == year.Value);
 
-        // ── Total count ───────────────────────────────────────────────────────
+        // Total count
         var total = await query.CountAsync(cancellationToken);
 
-        // ── Sorting ───────────────────────────────────────────────────────────
+        // Sorting
         query = sortColumn switch
         {
             "SalesInvoiceCode" => sortAscending ? query.OrderBy(si => si.SalesInvoiceCode) : query.OrderByDescending(si => si.SalesInvoiceCode),
@@ -146,7 +143,7 @@ public class AdminSalesInvoiceService : IAdminSalesInvoiceService
             _ => query.OrderByDescending(si => si.SalesInvoiceDate)
         };
 
-        // ── Paging ────────────────────────────────────────────────────────────
+        // Paging
         var items = await query
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
@@ -255,7 +252,7 @@ public class AdminSalesInvoiceService : IAdminSalesInvoiceService
             .AnyAsync(cancellationToken);
     }
 
-    // ─── Dropdowns ───────────────────────────────────────────────────────────
+    // Dropdowns
 
     public async Task<List<SalesInvoiceCustomerDropdownItem>> GetCustomersForDropdownAsync(
         int subDistributorId,
@@ -359,7 +356,7 @@ public class AdminSalesInvoiceService : IAdminSalesInvoiceService
             .ToListAsync(cancellationToken);
     }
 
-    // ─── Create ──────────────────────────────────────────────────────────────
+    // Create
 
     public async Task<SalesInvoiceResult> CreateSalesInvoiceAsync(
         CreateSalesInvoiceDto dto,
@@ -431,7 +428,7 @@ public class AdminSalesInvoiceService : IAdminSalesInvoiceService
         }
     }
 
-    // ─── Update ──────────────────────────────────────────────────────────────
+    // Update
 
     public async Task<SalesInvoiceResult> UpdateSalesInvoiceAsync(
         UpdateSalesInvoiceDto dto,
@@ -548,7 +545,7 @@ public class AdminSalesInvoiceService : IAdminSalesInvoiceService
         }
     }
 
-    // ─── Delete (archive, then remove) ───────────────────────────────────────
+    // Delete (archive, then remove)
 
     public async Task<DeleteSalesInvoiceResult> DeleteSalesInvoiceAsync(
         int salesInvoiceId, int deletedByUserId, CancellationToken ct = default)
@@ -583,7 +580,7 @@ public class AdminSalesInvoiceService : IAdminSalesInvoiceService
         }
     }
 
-    // ─── Batch delete ────────────────────────────────────────────────────────
+    // Batch delete
 
     public async Task<int> CountForBatchDeleteAsync(
         int subDistributorId, int year, int month,
@@ -632,7 +629,7 @@ public class AdminSalesInvoiceService : IAdminSalesInvoiceService
         }
     }
 
-    // ─── Archive helper ──────────────────────────────────────────────────────
+    // Archive helper
 
     private sealed record ArchiveRequest(
         string DeletionType,
@@ -645,15 +642,11 @@ public class AdminSalesInvoiceService : IAdminSalesInvoiceService
         int? Year = null,
         int? Month = null);
 
-    /// <summary>
-    /// Must be called inside a transaction. Copies invoices and items into the archive
-    /// tables, then deletes the originals. Returns the number of invoices archived.
-    /// </summary>
+    // Must be called inside a transaction.
     private static async Task<int> ArchiveAndDeleteAsync(
         EntrielContext context, ArchiveRequest r, CancellationToken ct)
     {
-        // 1. Batch header. ToListAsync, because SingleAsync wraps the query in
-        //    SELECT TOP(2), which SQL Server rejects for INSERT ... OUTPUT.
+        // 1. Batch header.
         var batchId = (await context.Database
             .SqlQuery<int>($@"
                 INSERT INTO SalesInvoiceDeletionBatch
@@ -745,7 +738,7 @@ public class AdminSalesInvoiceService : IAdminSalesInvoiceService
         return invoiceCount;
     }
 
-    // ─── Deleted invoices (archive) ──────────────────────────────────────────
+    // Deleted invoices (archive)
     public async Task<List<(int Year, int Month)>> GetDeletedInvoiceMonthsAsync(
         CancellationToken ct = default)
     {
@@ -967,7 +960,7 @@ public class AdminSalesInvoiceService : IAdminSalesInvoiceService
             if (status is null) return new RestoreBatchResult(false, 0, "Batch not found.");
             if (status != "Deleted") return new RestoreBatchResult(false, 0, "This batch has already been restored.");
 
-            // ── Validate against live data ─────────────────────────────────────
+            // Validate against live data
             var customerIds = await context.Database.SqlQuery<int>($@"
                 SELECT DISTINCT CustomerId AS Value FROM DeletedSalesInvoice
                 WHERE DeletionBatchId = {deletionBatchId}").ToListAsync(ct);
@@ -1024,7 +1017,7 @@ public class AdminSalesInvoiceService : IAdminSalesInvoiceService
                 return new RestoreBatchResult(false, 0,
                     $"Cannot restore: {conflicts} invoice code(s) already exist again for the same sub-distributor.");
 
-            // ── Restore (original IDs, parents first) ──────────────────────────
+            // Restore (original IDs, parents first)
             var restored = await context.Database.ExecuteSqlInterpolatedAsync($@"
                 SET IDENTITY_INSERT SalesInvoice ON;
                 INSERT INTO SalesInvoice
@@ -1071,7 +1064,7 @@ public class AdminSalesInvoiceService : IAdminSalesInvoiceService
         public int SubDistributorId { get; set; }
         public string SalesInvoiceCode { get; set; } = string.Empty;
     }
-    // ─── Recalculate amounts ─────────────────────────────────────────────────
+    // Recalculate amounts
 
     public async Task<RecalcResult> RunRecalcAsync(
         int subDistributorId, int year, int month, bool dryRun, int userId, CancellationToken ct = default)

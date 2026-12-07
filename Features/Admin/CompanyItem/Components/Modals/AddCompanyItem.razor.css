@@ -1,4 +1,4 @@
-/* ===== Company item modal (Add / View / Edit) ===== */
+/* Company item modal (Add / View / Edit) */
 .ci, .ci-foot {
     --ci-ink: #262625;
     --ci-muted: #6E6A64;
@@ -23,7 +23,7 @@
     font-size: 13px;
 }
 
-/* ---------- facts + tabs ---------- */
+/* facts + tabs */
 /* same context line as the Add UOM modal */
 .ci-bar {
     display: flex;
@@ -81,7 +81,7 @@
 
 .ci-body { padding: 18px 24px 20px; }
 
-/* ---------- form sections ---------- */
+/* form sections */
 .ci-sec + .ci-sec {
     margin-top: 16px;
     padding-top: 16px;
@@ -194,7 +194,7 @@
 .ci-active small { color: var(--ci-muted); font-size: 12px; margin-left: 8px; }
 .ci-active ::deep .form-group { margin: 0; }
 
-/* ---------- view ---------- */
+/* view */
 .ci-view { display: grid; grid-template-columns: 1fr 280px; gap: 18px; }
 
 .ci-item { border: 1px solid var(--ci-line); border-radius: 12px; overflow: hidden; }
@@ -271,7 +271,7 @@
 .up { color: var(--ci-danger); font-weight: 600; }
 .down { color: var(--ci-ok); font-weight: 600; }
 
-/* ---------- price history ---------- */
+/* price history */
 .ci-next {
     display: flex;
     align-items: center;
@@ -341,7 +341,7 @@
 
 .ci-empty { padding: 28px 0; text-align: center; color: var(--ci-faint); }
 
-/* ---------- footer ---------- */
+/* footer */
 .ci-foot { color: var(--ci-ink); display: flex; align-items: center; justify-content: flex-end; gap: 10px; width: 100%; }
 .ci-foot-note { margin-right: auto; font-size: 12px; color: var(--ci-faint); }
 .req { color: var(--ci-danger); }

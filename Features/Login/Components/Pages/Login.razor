@@ -102,8 +102,7 @@
 }
 
 <script>
-    // Remember the last role picked on this browser, like a draft. Delegated on document because
-    // Blazor replaces the prerendered inputs when the page goes interactive. Read back by Login.razor.cs.
+    // Remember the last role picked on this browser, like a draft.
     if (!window.__entrielRoleDraft) {
         window.__entrielRoleDraft = true;
         document.addEventListener('change', function (e) {
@@ -116,8 +115,6 @@
     }
 
     // Show "Logging in…" on the button as soon as the form is sent, and block a second click.
-    // The form posts straight to /login (not through Blazor), so this has to happen in the browser.
-    // Delegated on document because Blazor replaces the prerendered form when the page goes interactive.
     if (!window.__entrielLoginBusy) {
         window.__entrielLoginBusy = true;
         document.addEventListener('submit', function (e) {

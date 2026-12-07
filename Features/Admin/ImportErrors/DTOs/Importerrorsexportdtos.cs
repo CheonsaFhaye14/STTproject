@@ -2,28 +2,28 @@ namespace STTproject.Features.Admin.ImportErrors.DTOs
 {
     public enum ImportErrorExportContent
     {
-        /// <summary>Only the error report (XLSX or CSV).</summary>
+        // Only the error report (XLSX or CSV).
         ErrorReport,
-        /// <summary>Only the original uploaded Excel files.</summary>
+        // Only the original uploaded Excel files.
         OriginalFiles,
-        /// <summary>The report plus the original files, in one ZIP.</summary>
+        // The report plus the original files, in one ZIP.
         Both
     }
 
     public enum ImportErrorExportFormat { Xlsx, Csv }
 
-    /// <summary>Which original files go into the export.</summary>
+    // Which original files go into the export.
     public enum ImportErrorExportFileScope
     {
-        /// <summary>Every batch the selected errors appeared in, each batch once.</summary>
+        // Every batch the selected errors appeared in, each batch once.
         RelatedToErrors,
-        /// <summary>Every uploaded original file, including batches without errors.</summary>
+        // Every uploaded original file, including batches without errors.
         All,
-        /// <summary>The batches in <see cref="ImportErrorExportRequest.SelectedBatchIds"/>.</summary>
+        // The batches in ImportErrorExportRequest.SelectedBatchIds.
         Selected
     }
 
-    /// <summary>Filters for the file picker. They never restrict which errors are exported (and the reverse).</summary>
+    // Filters for the file picker.
     public class ImportFileFilter
     {
         public string? Search { get; set; }
@@ -31,7 +31,7 @@ namespace STTproject.Features.Admin.ImportErrors.DTOs
         public int? UploadedBy { get; set; }
         public string? ImportType { get; set; }
 
-        /// <summary>Calendar dates in Philippine time (UTC+8), both inclusive.</summary>
+        // Calendar dates in Philippine time (UTC+8), both inclusive.
         public DateTime? UploadedFrom { get; set; }
         public DateTime? UploadedTo { get; set; }
     }
@@ -40,32 +40,32 @@ namespace STTproject.Features.Admin.ImportErrors.DTOs
     {
         public ImportErrorExportContent Content { get; set; } = ImportErrorExportContent.ErrorReport;
 
-        /// <summary>True = every import error, ignoring the page filters.</summary>
+        // True = every import error, ignoring the page filters.
         public bool AllErrors { get; set; }
 
-        /// <summary>The filter the admin had on screen (ignored when AllErrors is true).</summary>
+        // The filter the admin had on screen (ignored when AllErrors is true).
         public ImportErrorFilter? Filter { get; set; }
 
-        /// <summary>True when the filter came from the "By Import File" view (it filters files, not errors).</summary>
+        // True when the filter came from the "By Import File" view (it filters files, not errors).
         public bool IsImportBatchView { get; set; }
 
-        /// <summary>XLSX = one workbook. CSV = one CSV file per sheet, packaged in a ZIP.</summary>
+        // XLSX = one workbook.
         public ImportErrorExportFormat Format { get; set; } = ImportErrorExportFormat.Xlsx;
 
-        // Report sections. Error Details is always included.
+        // Report sections.
         public bool IncludeSummary { get; set; } = true;
         public bool IncludeImportHistory { get; set; } = true;
 
-        /// <summary>Original Excel row data, sheet name, row number and problematic values. Optional, off by default.</summary>
+        // Original Excel row data, sheet name, row number and problematic values.
         public bool IncludeAffectedRows { get; set; }
 
-        /// <summary>Original files to include (ignored when Content is ErrorReport).</summary>
+        // Original files to include (ignored when Content is ErrorReport).
         public ImportErrorExportFileScope FileScope { get; set; } = ImportErrorExportFileScope.RelatedToErrors;
 
-        /// <summary>Filter the Selected files were picked under. The server re-checks the selection against it.</summary>
+        // Filter the Selected files were picked under.
         public ImportFileFilter? FileFilter { get; set; }
 
-        /// <summary>ImportBatchIds picked by the admin (FileScope = Selected).</summary>
+        // ImportBatchIds picked by the admin (FileScope = Selected).
         public List<int> SelectedBatchIds { get; set; } = new();
     }
 
@@ -78,7 +78,7 @@ namespace STTproject.Features.Admin.ImportErrors.DTOs
         public int ErrorCount { get; set; }
         public int OriginalFileCount { get; set; }
 
-        /// <summary>Original files that were requested but could not be read. The export still succeeds without them.</summary>
+        // Original files that were requested but could not be read.
         public List<string> MissingFiles { get; set; } = new();
     }
 
@@ -91,7 +91,7 @@ namespace STTproject.Features.Admin.ImportErrors.DTOs
         public string? SubDistributorName { get; set; }
         public string? UploadedByName { get; set; }
 
-        /// <summary>Philippine time (UTC+8).</summary>
+        // Philippine time (UTC+8).
         public DateTime UploadedAtPht { get; set; }
     }
 
@@ -114,7 +114,7 @@ namespace STTproject.Features.Admin.ImportErrors.DTOs
         public List<string> ImportTypes { get; set; } = new();
     }
 
-    /// <summary>Thrown with a message that is safe to show to the admin as-is.</summary>
+    // Thrown with a message that is safe to show to the admin as-is.
     public class ImportErrorExportException : Exception
     {
         public ImportErrorExportException(string message) : base(message) { }

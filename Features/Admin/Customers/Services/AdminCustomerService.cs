@@ -7,7 +7,6 @@ namespace STTproject.Features.Admin.Customers.Services
     public class AdminCustomerService : IAdminCustomerService
     {
         private readonly IDbContextFactory<EntrielContext> _dbFactory;
-        private readonly IGeographicDataService _geographicDataService;
 
         private static readonly TimeZoneInfo PhTimeZone =
             TimeZoneInfo.FindSystemTimeZoneById(
@@ -16,13 +15,12 @@ namespace STTproject.Features.Admin.Customers.Services
         private static DateTime NowPh() =>
             TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, PhTimeZone);
 
-        public AdminCustomerService(IDbContextFactory<EntrielContext> dbFactory, IGeographicDataService geographicDataService)
+        public AdminCustomerService(IDbContextFactory<EntrielContext> dbFactory)
         {
             _dbFactory = dbFactory;
-            _geographicDataService = geographicDataService;
         }
 
-        // ── Helpers ───────────────────────────────────────────────────────
+        // Helpers
 
         private static CustomerDetailDto ToDetailDto(Customer c) => new()
         {
@@ -52,8 +50,6 @@ namespace STTproject.Features.Admin.Customers.Services
         };
 
         // Trims, applies the placeholder rule, drops blank pairs and repeats (first one wins).
-        // When customerName is given, a NEW mapping with no code whose name is the customer's own name
-        // is dropped too (it adds nothing). Existing rows are kept so an edit never deletes them.
         private static List<SubdMappingDto> CleanMappings(IEnumerable<SubdMappingDto>? mappings, string? customerName = null)
         {
             var seen = new HashSet<string>();
@@ -78,7 +74,7 @@ namespace STTproject.Features.Admin.Customers.Services
             return result;
         }
 
-        // ── Users ─────────────────────────────────────────────────────────
+        // Users
 
         public async Task<string?> GetUserNameByIdAsync(int? userId)
         {
@@ -88,7 +84,7 @@ namespace STTproject.Features.Admin.Customers.Services
             return user?.FullName ?? user?.Username;
         }
 
-        // ── Create / update ───────────────────────────────────────────────
+        // Create / update
 
         public async Task<CustomerDetailDto?> CreateCustomerAsync(CustomerCreateDto dto)
         {
@@ -160,8 +156,7 @@ namespace STTproject.Features.Admin.Customers.Services
                 .Select(m => m.SubdCustomerId)
                 .ToHashSet();
 
-            // 1. Delete removed mappings first and save, so re-adding the same code/name
-            //    in this edit can't collide with the row being deleted.
+            // 1. Delete removed mappings first and save.
             var removed = entity.SubdCustomers.Where(m => !keepIds.Contains(m.SubdCustomerId)).ToList();
             if (removed.Count > 0)
             {
@@ -213,7 +208,7 @@ namespace STTproject.Features.Admin.Customers.Services
             await db.SaveChangesAsync();
         }
 
-        // ── Lists ─────────────────────────────────────────────────────────
+        // Lists
 
         public async Task<IEnumerable<CustomerListDto>> GetAllAsync()
         {
@@ -339,7 +334,7 @@ namespace STTproject.Features.Admin.Customers.Services
             return entity == null ? null : ToDetailDto(entity);
         }
 
-        // ── Validation ────────────────────────────────────────────────────
+        // Validation
 
         public async Task<bool> CustomerCodeExistsAsync(string customerCode, int subDistributorId, int? excludeCustomerId = null)
         {
@@ -353,7 +348,6 @@ namespace STTproject.Features.Admin.Customers.Services
         }
 
         // Returns the pairs that already belong to a DIFFERENT customer in this subdistributor.
-        // The database enforces the same rule (vw_SubdCustomerKey); this gives a readable message first.
         public async Task<List<SubdMappingConflictDto>> FindMappingConflictsAsync(
             int subDistributorId, IEnumerable<SubdMappingDto> mappings, int? excludeCustomerId = null)
         {
@@ -387,7 +381,7 @@ namespace STTproject.Features.Admin.Customers.Services
                 .ToList();
         }
 
-        // ── Import support ────────────────────────────────────────────────
+        // Import support
 
         public async Task<ImportMatchResult> CheckImportDuplicateAsync(
             string customerCode, int subDistributorId, string? subdCustCode, string? subdCustName)
@@ -426,7 +420,7 @@ namespace STTproject.Features.Admin.Customers.Services
                 : new ImportMatchResult(ImportMatchType.AddMapping, customerId);
         }
 
-        // Adds one subd mapping to an existing customer. Does nothing if it is blank or already there.
+        // Adds one subd mapping to an existing customer.
         public async Task<CustomerDetailDto?> AddSubdMappingAsync(
             int customerId, string? subdCustCode, string? subdCustName, int? createdBy)
         {
@@ -467,8 +461,7 @@ namespace STTproject.Features.Admin.Customers.Services
                 .ToListAsync();
         }
 
-        // Applies incoming address / city / province / zip / type. Blank or 0 values are skipped.
-        // Returns how many customers changed (0 or 1).
+        // Applies incoming address / city / province / zip / type.
         public async Task<int> UpdateGroupDetailsAsync(
             int subdistributorId, string customerCode, CustomerDetailsUpdate details, int userId)
         {

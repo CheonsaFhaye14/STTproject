@@ -3,12 +3,7 @@ using Microsoft.JSInterop;
 
 namespace STTproject.Features.Admin.Dashboard.Components
 {
-    /// <summary>
-    /// Base for dashboard panels that hold one paged, sortable table.
-    /// - Page size follows the table's available height (wwwroot/js/admin-dashboard.js),
-    ///   so the page never scrolls; extra rows go to the next page.
-    /// - Sorting: click a header to sort, click again to flip direction.
-    /// </summary>
+    // Base for dashboard panels that hold one paged, sortable table.
     public abstract class DashPanelBase : ComponentBase, IAsyncDisposable
     {
         [Inject] protected IJSRuntime JS { get; set; } = default!;
@@ -17,13 +12,13 @@ namespace STTproject.Features.Admin.Dashboard.Components
         private DotNetObjectReference<DashPanelBase>? selfRef;
         private int watchId;
 
-        // ---------- Paging ----------
+        // Paging
         protected int PageSize { get; private set; } = 10;
         protected int CurrentPage { get; set; } = 1;
 
         protected int TotalPages(int count) => Math.Max(1, (int)Math.Ceiling(count / (double)PageSize));
 
-        /// <summary>Rows for the current page (clamps the page if the list got shorter).</summary>
+        // Rows for the current page (clamps the page if the list got shorter).
         protected List<T> PageOf<T>(IReadOnlyList<T> rows)
         {
             CurrentPage = Math.Clamp(CurrentPage, 1, TotalPages(rows.Count));
@@ -32,7 +27,7 @@ namespace STTproject.Features.Admin.Dashboard.Components
 
         protected void GoToPage(int page) => CurrentPage = page;
 
-        /// <summary>Starts watching a table body's height. Call from OnAfterRenderAsync(firstRender).</summary>
+        // Starts watching a table body's height.
         protected async Task WatchRowsAsync(ElementReference body, int rowHeight, int headerHeight = 32)
         {
             module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/admin-dashboard.js");
@@ -49,11 +44,11 @@ namespace STTproject.Features.Admin.Dashboard.Components
             return InvokeAsync(StateHasChanged);
         }
 
-        // ---------- Sorting ----------
+        // Sorting
         protected string SortKey { get; set; } = string.Empty;
         protected bool SortAsc { get; set; }
 
-        /// <summary>Same column flips direction; a new column starts ascending unless startDescending.</summary>
+        // Same column flips direction; a new column starts ascending unless startDescending.
         protected void ToggleSort(string key, bool startDescending = false)
         {
             if (SortKey == key) SortAsc = !SortAsc;
@@ -64,7 +59,7 @@ namespace STTproject.Features.Admin.Dashboard.Components
         protected string SortClass(string key) => SortKey == key ? "sort on" : "sort";
         protected string SortArrow(string key) => SortKey != key ? "↕" : SortAsc ? "▲" : "▼";
 
-        /// <summary>Sorts by the current SortKey using the given key selectors, then by the tie-breaker.</summary>
+        // Sorts by the current SortKey using the given key selectors, then by the tie-breaker.
         protected List<T> Sorted<T>(IEnumerable<T> rows, IReadOnlyDictionary<string, Func<T, IComparable>> keys, Func<T, string> tieBreaker)
         {
             if (!keys.TryGetValue(SortKey, out var key))

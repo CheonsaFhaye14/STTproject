@@ -44,24 +44,14 @@ public sealed class PreparedInvoice
 
 public sealed class ImportSalesInvoiceResult
 {
-    /// <summary>
-    /// The ImportBatch this Check File attempt created. Carried to the commit and close steps so they update the same batch.
-    /// Null when no batch exists (the request was rejected before one was made, or logging failed).
-    /// </summary>
+    // The ImportBatch this Check File attempt created.
     public int? ImportBatchId { get; set; }
     public List<ImportedInvoiceRow> Rows { get; } = new();
     public int TotalRowsProcessed { get; set; }
-    /// <summary>
-    /// Field keys mapped across the sheets that were read, in sheet then column order, each listed once.
-    /// For a multi-sheet file this is a combined list: nothing may infer a column layout or position from it.
-    /// Per-sheet layouts live in <see cref="Sheets"/>.
-    /// </summary>
+    // Field keys mapped across the sheets that were read, in sheet then column order, each listed once.
     public List<string> OriginalHeaders { get; set; } = new();
     public List<SheetShortfall> SheetShortfalls { get; } = new();
-    /// <summary>
-    /// File-level things worth knowing that don't stop the import, such as an optional sheet that wasn't found.
-    /// Kept for the results page to show; nothing displays them yet.
-    /// </summary>
+    // File-level notes that don't stop the import.
     public List<string> FileWarnings { get; } = new();
     public List<PreparedInvoice> PreparedInvoices { get; } = new();
     public int ImportedInvoiceCount { get; set; }
@@ -70,10 +60,7 @@ public sealed class ImportSalesInvoiceResult
     public Dictionary<SourceRowKey, Dictionary<string, string?>> RawValuesByRow { get; } = new();
     public List<ErroredRowInfo> ErroredRows { get; } = new();
 
-    /// <summary>
-    /// Everything specific to one worksheet that was read, keyed by its position in the workbook
-    /// (1-based, hidden sheets counted). The key is the sheet's identity, so nothing inside repeats it.
-    /// </summary>
+    // Everything specific to one worksheet that was read, keyed by its position in the workbook.
     public Dictionary<int, ImportSheetResult> Sheets { get; } = new();
 
     public ImportSheetResult GetOrAddSheet(int sheetIndex, string name)
@@ -83,29 +70,26 @@ public sealed class ImportSalesInvoiceResult
         return sheet;
     }
 
-    /// <summary>Matched sheets that were not imported, and why. Filled by the partial-import step.</summary>
+    // Matched sheets that were not imported, and why.
     public List<SkippedSheet> SkippedSheets { get; } = new();
     public bool HasSkippedSheets => SkippedSheets.Count > 0;
 
-    /// <summary>The person has accepted that some sheets were skipped. Never true by default.</summary>
+    // The person has accepted that some sheets were skipped.
     public bool PartialImportAcknowledged { get; set; }
 
     public bool HasIssues => Issues.Count > 0;
 
-    /// <summary>Sheet names are only shown when more than one sheet was read; a single-sheet file keeps reading "Row 5".</summary>
+    // Sheet names are only shown.
     public bool ShowSheetNames => Sheets.Count > 1;
 
-    /// <summary>"Sales!5" for a multi-sheet file, "Row 5" for a single-sheet one, "File" for a file-level issue.</summary>
+    // "Sales!5" for a multi-sheet file, "Row 5" for a single-sheet one, "File" for a file-level issue.
     public string FormatSource(SourceRowKey key)
     {
         if (key.IsFileLevel || key.RowNumber <= 0) return "File";
         return ShowSheetNames ? RowToken(key) : $"Row {key.RowNumber}";
     }
 
-    /// <summary>
-    /// "row 5", "rows 3, 4 &amp; 9", "rows 1, 2, 3, 4, 5 and 2 more"; with sheet names ("rows Sales!5 &amp; Free Goods!5")
-    /// when more than one sheet was read. Ordered by sheet, then row.
-    /// </summary>
+    // "row 5", "rows 3, 4 &amp; 9", "rows 1, 2, 3, 4, 5 and 2 more".
     public string FormatRows(IEnumerable<SourceRowKey> keys)
     {
         var list = keys.Where(k => !k.IsFileLevel && k.RowNumber > 0)
@@ -167,28 +151,25 @@ public sealed class ImportSalesInvoiceResult
     public void AddIssue(ImportSalesInvoiceIssue issue) => Issues.Add(issue);
 }
 
-/// <summary>One worksheet that was read: its name, its raw header texts and its raw rows.</summary>
+// One worksheet that was read: its name, its raw header texts and its raw rows.
 public sealed class ImportSheetResult
 {
     public string Name { get; init; } = string.Empty;
 
-    /// <summary>Raw header texts, one per column, as they appear in the file.</summary>
+    // Raw header texts, one per column, as they appear in the file.
     public List<string> RawHeaders { get; set; } = new();
 
-    /// <summary>Raw cell text per row, keyed by row number on this sheet.</summary>
+    // Raw cell text per row, keyed by row number on this sheet.
     public Dictionary<int, string[]> RawRows { get; } = new();
 
-    /// <summary>
-    /// The original cells per row: typed value (date, number, text...) and number format, so a downloaded report can write
-    /// them back exactly as they were. <see cref="RawRows"/> is text only (a date there reads "06/08/2026 12:00:00 am").
-    /// </summary>
+    // The original cells per row.
     public Dictionary<int, OriginalCell[]> OriginalCells { get; } = new();
 }
 
-/// <summary>One cell as it was in the uploaded file. A formula cell keeps its last calculated value.</summary>
+// One cell as it was in the uploaded file.
 public readonly record struct OriginalCell(ClosedXML.Excel.XLCellValue Value, string? NumberFormat, int NumberFormatId);
 
-/// <summary>A sheet that matched the template but wasn't imported.</summary>
+// A sheet that matched the template but wasn't imported.
 public sealed record SkippedSheet(int SheetIndex, string SheetName, string TemplateLabel, string Reason);
 
 public sealed record ErroredRowInfo(
@@ -209,13 +190,7 @@ public sealed record ErrorReportEntry(int RowNumber, string ErrorType, string Me
     public SourceRowKey Source => new(SheetIndex, RowNumber);
 }
 
-/// <summary>
-/// One source row of the warning report (the fix file). Every row of an affected invoice gets exactly one entry, so the
-/// file re-imports as complete invoices with nothing duplicated. A row may carry a customer pick (shared by all rows of the
-/// invoice) and/or an item pick (its own line); rows with neither are there only to keep the invoice whole.
-/// Option and pick texts are <see cref="Services.WarningFixFile"/> labels. A list key names one dropdown list, so rows that
-/// offer the same list share it.
-/// </summary>
+// One source row of the warning report (the fix file).
 public sealed record WarningReportEntry(
     int RowNumber,
     int SheetIndex,
@@ -238,7 +213,7 @@ public sealed record ImportedInvoiceRow(int RowNumber, string InvoiceCode, DateO
     int ResolvedCustomerId, string ResolvedCustomerCode, string ResolvedCustomerName, int ResolvedSubdItemId, string ResolvedSubdItemCode, int ResolvedItemsUomId,
     bool IsFreeItem, string? AmbiguousItemWarning = null, string? UomFallbackWarning = null, List<int>? UomReviewCandidateIds = null,
     List<int>? CustomerCandidateIds = null, List<int>? SkuCandidateIds = null, int LineId = 0, int SheetIndex = 0,
-    // The subdistributor's own line amount (Net Amount column), when the template maps one. Stored as SalesInvoiceItem.BilledAmount.
+    // The subdistributor's own line amount (Net Amount column), when the template maps one.
     decimal? NetAmount = null)
 {
     public SourceRowKey Source => new(SheetIndex, RowNumber);
@@ -255,13 +230,11 @@ public sealed record ImportSalesInvoiceIssue(
     string? GroupKey = null,
     bool IsHoldNote = false,
     int SheetIndex = 0,
-    // Phase 7: how the row error is logged. Code is an ImportErrorTypes value; Value is the offending text
-    // (SKU, customer, UOM...); Context narrows it where the same value means different things (the SKU for a UOM).
+    // Phase 7: how the row error is logged.
     string? Code = null,
     string? Value = null,
     string? Context = null,
-    // Structured facts about the row for the details page (customer code and name, item code and name, uploaded UOM). Evidence only:
-    // they never take part in the error's identity or fingerprint, which stay Code + field + Value + Context.
+    // Structured facts about the row for the details page.
     IReadOnlyDictionary<string, string?>? Details = null)
 {
     public string Message => Header;
@@ -288,7 +261,7 @@ public sealed class PendingItemChoice
     public int SelectedSubdItemId { get; private set; }
     public int SelectedItemsUomId { get; private set; }
     public bool IsConfirmed { get; private set; }
-    /// <summary>Why a pick from a re-imported warning report was not applied. Informational only; never blocks confirming.</summary>
+    // Why a pick from a re-imported warning report was not applied.
     public string? FileNote { get; set; }
 
     public ItemCandidateOption? Selected =>
@@ -327,7 +300,7 @@ public sealed class PendingCustomerChoice
     public bool IsConfirmed { get; private set; }
     public bool IsUserSelected { get; private set; }
     public string? ValidationMessage { get; set; }
-    /// <summary>Why a pick from a re-imported warning report was not applied. Informational only; never blocks confirming.</summary>
+    // Why a pick from a re-imported warning report was not applied.
     public string? FileNote { get; set; }
     public bool CanConfirm => string.IsNullOrEmpty(ValidationMessage);
     public CustomerSource Source { get; init; } = new(null, null);

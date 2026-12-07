@@ -21,35 +21,21 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             _logger = logger;
         }
 
-        /// <summary>Which storage a batch's original file belongs to.</summary>
+        // Which storage a batch's original file belongs to.
         private enum FileSource
         {
-            /// <summary>There is no such batch, so no file is returned from anywhere (an orphaned folder is never used).</summary>
+            // There is no such batch, so no file is returned from anywhere (an orphaned folder is never used).
             BatchMissing,
-            /// <summary>The batch exists and has no ImportFileId: its file, if any, is in its own per-batch folder.</summary>
+            // The batch exists and has no ImportFileId: its file, if any, is in its own per-batch folder.
             Legacy,
-            /// <summary>The batch has an ImportFileId: only the verified shared file may be returned.</summary>
+            // The batch has an ImportFileId: only the verified shared file may be returned.
             Shared
         }
 
-        /// <summary>
-        /// Outcome of looking up a batch's storage. Bytes is only ever set for <see cref="FileSource.Shared"/>: the verified content,
-        /// or null when that file could not be used. Shared with null Bytes covers every failure, including a database lookup
-        /// that could not tell whether the batch exists or is linked at all.
-        /// </summary>
+        // Outcome of looking up a batch's storage.
         private sealed record SharedFileResult(FileSource Source, byte[]? Bytes);
 
-        /// <summary>
-        /// The batch's original upload.
-        ///  - The batch does not exist: null, straight away. The legacy folder is not looked at, so an orphaned folder can't leak a file.
-        ///  - The batch exists with no ImportFileId: a legacy batch, read from its own per-batch folder as before.
-        ///  - ImportFileId set: the linked shared file is read and its SHA-256 must equal ImportFile.FileHash. If that file is
-        ///    missing, unreadable or fails the hash check, the problem is logged and null is returned. The legacy folder is NOT
-        ///    tried, so a batch can never be answered with some other file.
-        ///  - The link lookup itself fails: logged, null is returned. The batch is not assumed to be a legacy batch.
-        ///  - Cancellation is never swallowed.
-        /// Download names and content types come from ImportBatch.FileName, not from the stored file.
-        /// </summary>
+        // The batch's original upload.
         public async Task<byte[]?> GetOriginalFileAsync(int importBatchId, CancellationToken ct = default)
         {
             var shared = await ReadSharedAsync(importBatchId, ct);
@@ -73,7 +59,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
 
         private async Task<SharedFileResult> ReadSharedAsync(int importBatchId, CancellationToken ct)
         {
-            // 1. Does the batch exist, and is it linked? A failure here means the answer is unknown, which is treated as "shared, unavailable".
+            // 1. Does the batch exist, and is it linked?
             int? importFileId;
             string? fileHash = null;
             string? storagePath = null;

@@ -196,13 +196,12 @@
     [Parameter, EditorRequired] public ImportTemplateEditDto Model { get; set; } = default!;
     [Parameter] public string? FocusField { get; set; }
 
-    /// <summary>Names of the Excel sheets that still have rows to fix (from an import error). Used only to mark and open the tab that reads them.</summary>
+    // Names of the Excel sheets that still have rows to fix (from an import error).
     [Parameter] public IReadOnlyList<string>? ProblemSheets { get; set; }
 
     private bool HasProblemSheets => ProblemSheets is { Count: > 0 };
 
-    // True when this template sheet reads one of the Excel sheets named in the error. Exact and Contains can be compared with the file's sheet
-    // name. Any, Headers and Position cannot, so they only count when the template reads a single sheet. Otherwise nothing is guessed.
+    // True when this template sheet reads one of the Excel sheets named in the error.
     private bool ReadsProblemSheet(ImportTemplateSheetEditDto s)
     {
         if (!HasProblemSheets || s.SheetMatchMode == SheetMatchModes.Ignore) return false;
@@ -233,7 +232,7 @@
     private static readonly string[] NeedOptions = { NeedRequired, NeedOptional };
     private int _active;
 
-    // Sheet settings are open for a sheet with nothing mapped yet, and tucked into a one-line summary once it has columns.
+    // Sheet settings are open for a sheet with nothing mapped yet.
     private bool _showSettings;
 
     protected override void OnInitialized()
@@ -303,7 +302,7 @@ SheetChip("ti-search", "Position not set yet", true),
     // Grid changes call this so the "still missing" alert above stays current.
     private void Refresh() { }
 
-    // Same per-sheet rule the validator enforces on save: each sheet must cover the required groups on its own.
+    // Same per-sheet rule the validator enforces on save.
     private List<string> Missing =>
         _active >= 0 && _active < Model.Sheets.Count
             ? STTproject.Features.Admin.ImportTemplate.Validators.ImportTemplateValidator

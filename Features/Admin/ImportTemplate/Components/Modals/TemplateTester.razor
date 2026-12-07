@@ -10,7 +10,7 @@
 <FormSection Icon="ti ti-flask" Title="Try it with a file" Summary="Check the template against a real Excel or CSV file"
              IsExpanded="false">
 
-    @* ── 1. File: big dropzone first, compact bar once a file is chosen ── *@
+    @* 1. File: big dropzone first, compact bar once a file is chosen *@
     @if (_bytes is null)
     {
         <FileInput InputId="template-test-file" Title="Choose an Excel or CSV file to test"
@@ -56,7 +56,7 @@
         var (vCls, vIcon, vTitle, vSub) = VerdictInfo(r);
         var isBlocked = r.Verdict == TestVerdict.Blocked;
 
-        @* ── 2. Status: one slim banner. Opens to show what to review. ── *@
+        @* 2. Status: one slim banner. *@
         var groups = OptionalGroups(r);
         var others = review.Where(i => i.Kind != IssueKind.OptionalColumns).ToList();
         var canOpen = blocking.Count > 0 || others.Count > 0 || groups.Count > 0 || r.Warnings.Count > 0;
@@ -114,7 +114,7 @@
             }
         </div>
 
-        @* ── 3. Sheets: one tab each, the broken one opens first ── *@
+        @* 3. Sheets: one tab each, the broken one opens first *@
         @if (r.Sheets.Count > 0)
         {
             var s = Current;
@@ -167,7 +167,7 @@
                         }
                         else
                         {
-                            @* One summary line. The mapping itself is in the table headers below. *@
+                            @* One summary line. *@
                             var matchedCount = s.Fields.Count(x => x.State == FieldState.Found);
                             var aliasCount = s.Fields.Count(x => x.State == FieldState.Found && x.IsAlias);
                             var problemFields = s.Fields.Where(x => x.State is FieldState.RequiredMissing or FieldState.Ambiguous).ToList();
@@ -316,7 +316,7 @@
             </ul>
         }
 
-        @* ── 4. The real import check (Sales Invoice only). Locked while the template can't read the file. ── *@
+        @* 4. The real import check (Sales Invoice only). *@
         @if (Model.ImportType == "SalesInvoice")
         {
             <div class="tt-card mt-3 @(isBlocked ? "tt-locked" : "")">
@@ -535,8 +535,7 @@
 
     private void CloseImport() => _showImport = false;
 
-    // A copy of the file with only the first MaxRows data rows of each sheet the template reads, so a big file
-    // (80,000 rows, say) still previews quickly and every sheet gets the same share.
+    // A copy of the file with only the first MaxRows data rows of each sheet the template reads.
     private MemoryStream TrimToPreview()
     {
         using var src = new XLWorkbook(new MemoryStream(_bytes!));
@@ -565,7 +564,7 @@
         return ms;
     }
 
-    // ── wording and styling helpers ──────────────────────────────────────
+    // wording and styling helpers
 
     private static (string Cls, string Icon, string Title, string Sub) VerdictInfo(TemplateTestResult r) => r.Verdict switch
     {

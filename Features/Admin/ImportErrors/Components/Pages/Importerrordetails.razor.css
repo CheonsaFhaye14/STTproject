@@ -1,5 +1,4 @@
-/* Import Error details page. Same warm palette as ImportErrors.razor.css and ExportModal.razor.css.
-   Page layout classes (clt-page, clt-page-header, ...) come from Table.css. */
+/* Import Error details page. */
 
 .ied-page { display: flex; flex-direction: column; gap: 12px; }
 

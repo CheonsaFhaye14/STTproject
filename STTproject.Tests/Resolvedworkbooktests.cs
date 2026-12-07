@@ -6,12 +6,10 @@ using Xunit;
 
 namespace STTproject.Tests.ImportTemplate;
 
-// Step 4.5: WorkbookResolver (sheet assignment + header row + column resolution) and the Template Tester built on it.
-// IsEligible (the sheets were assigned) and IsFullyReadable (every matched sheet also resolves cleanly) are different
-// questions; several tests exist to keep them apart, because Step 6 decides what a problem sheet means.
+// Step 4.5: WorkbookResolver.
 public class ResolvedWorkbookTests
 {
-    // ── helpers ──────────────────────────────────────────────────────────
+    // helpers
 
     private static ImportTemplateColumnEditDto Col(string field, string header, bool required = true) => new()
     {
@@ -20,7 +18,7 @@ public class ResolvedWorkbookTests
         IsRequired = required
     };
 
-    // Three required fields and one optional, so a file can lack some and still be recognised in Headers mode.
+    // Three required fields and one optional.
     private static List<ImportTemplateColumnEditDto> StandardColumns() => new()
     {
         Col("InvoiceCode", "Invoice No."), Col("InvoiceCode", "SI Number"),
@@ -29,8 +27,7 @@ public class ResolvedWorkbookTests
         Col("Quantity", "Qty", required: false),
     };
 
-    // One column per field, as the validator requires (a field is mapped once per sheet; extra headers are aliases).
-    // The tester runs ValidateStructure first, so tester tests need columns that pass it.
+    // One column per field, as the validator requires.
     private static List<ImportTemplateColumnEditDto> SavableColumns() => new()
     {
         Col("InvoiceCode", "Invoice No."), Col("CustomerCode", "Customer Code"),
@@ -83,7 +80,7 @@ public class ResolvedWorkbookTests
 
     private static readonly string[] GoodHeaders = { "Invoice No.", "Customer Code", "SKU", "Qty" };
 
-    // ── Fixed mode: the configured row is authoritative ──────────────────
+    // Fixed mode: the configured row is authoritative
 
     [Fact]
     public void Fixed_header_row_matches_by_name_even_when_required_columns_are_missing()
@@ -138,7 +135,7 @@ public class ResolvedWorkbookTests
         Assert.Equal(new[] { "Returns" }, resolved.ProblemSheets.Select(s => s.Label));
     }
 
-    // ── Empty matched sheets ─────────────────────────────────────────────
+    // Empty matched sheets
 
     [Fact]
     public void An_empty_matched_sheet_is_a_sheet_problem_not_a_silent_skip()
@@ -157,7 +154,7 @@ public class ResolvedWorkbookTests
         Assert.False(resolved.IsFullyReadable);
     }
 
-    // ── Required versus optional ─────────────────────────────────────────
+    // Required versus optional
 
     [Fact]
     public void Missing_optional_sheet_leaves_the_workbook_eligible_and_resolves_the_rest()
@@ -192,7 +189,7 @@ public class ResolvedWorkbookTests
         Assert.Contains(resolved.Errors, e => e.Contains("Returns") && e.Contains("was not found"));
     }
 
-    // ── Header row position ──────────────────────────────────────────────
+    // Header row position
 
     private static string[][] HeaderAtRow25()
     {
@@ -252,7 +249,7 @@ public class ResolvedWorkbookTests
         Assert.Equal(4, sheet.FirstDataRow);
     }
 
-    // ── Aliases and ambiguity ────────────────────────────────────────────
+    // Aliases and ambiguity
 
     [Fact]
     public void Two_aliases_of_one_field_is_an_ambiguity_problem()
@@ -278,7 +275,7 @@ public class ResolvedWorkbookTests
         Assert.Contains(sheet.Problems, p => p.Contains("Duplicate header") && p.Contains("C and D"));
     }
 
-    // ── Single-sheet backward compatibility ──────────────────────────────
+    // Single-sheet backward compatibility
 
     // The resolver must read a single-sheet file exactly as the old TemplateSheetResolver.Resolve did.
     public static IEnumerable<object[]> SingleSheetFiles()
@@ -307,10 +304,9 @@ public class ResolvedWorkbookTests
         Assert.Equal(old.Headers.OrderBy(k => k.Key), sheet.Columns!.Headers.OrderBy(k => k.Key));
     }
 
-    // ── Truncation ───────────────────────────────────────────────────────
+    // Truncation
 
-    // Seven interchangeable required sheets: 7! = 5,040 equally good assignments, over the 1,000 cap.
-    // Contains (not Any) so the template passes structural validation, which the tester runs first.
+    // Seven interchangeable required sheets: 7!
     private static (ImportTemplateEditDto Template, XLWorkbook Workbook) Truncating()
     {
         var wb = Book(Enumerable.Range(1, 7).Select(i => ($"S{i}", File(Row("x")))).ToArray());
@@ -351,7 +347,7 @@ public class ResolvedWorkbookTests
         }
     }
 
-    // ── Ambiguity: resolver and tester must agree ────────────────────────
+    // Ambiguity: resolver and tester must agree
 
     [Fact]
     public void Competing_template_sheets_get_the_same_ambiguity_in_the_resolver_and_the_tester()
@@ -377,7 +373,7 @@ public class ResolvedWorkbookTests
         });
     }
 
-    // ── Tester ───────────────────────────────────────────────────────────
+    // Tester
 
     [Fact]
     public void Tester_results_follow_template_order_not_workbook_order()
@@ -449,8 +445,7 @@ public class ResolvedWorkbookTests
     }
 }
 
-// Required groups are checked per sheet: the importer reads every non-Ignore sheet on its own, so groups are NOT
-// pooled across sheets. Save enforces this (Validate); the chips use the same rule (MissingRequiredGroups).
+// Required groups are checked per sheet.
 public class PooledRequiredGroupTests
 {
     private static ImportTemplateColumnEditDto Col(string field, string header) => new()

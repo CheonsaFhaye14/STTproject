@@ -1,5 +1,4 @@
-/* Export modal. Same warm palette as ImportErrors.razor.css.
-   Two columns when both a report and files are exported; every block lines up row by row. */
+/* Export modal. */
 
 .ex-body {
     display: flex;
@@ -22,7 +21,7 @@
     color: #6F665E;
 }
 
-/* ---------- layout ---------- */
+/* layout */
 
 .ex-cols { display: grid; gap: 22px; grid-template-columns: minmax(0, 1fr); }
 .ex-cols-2 { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
@@ -30,7 +29,7 @@
 .ex-push { margin-top: auto; }
 .ex-fill { display: flex; flex-direction: column; gap: 10px; flex: 1 1 auto; min-height: 0; }
 
-/* ---------- option cards ---------- */
+/* option cards */
 
 .ex-choices { display: flex; flex-direction: column; gap: 8px; }
 .ex-choices-row { flex-direction: row; }
@@ -61,7 +60,7 @@
 .ex-choice-title { font-size: 13px; font-weight: 700; color: #2A2622; }
 .ex-choice-desc { font-size: 12px; color: #6F665E; }
 
-/* ---------- filter panels (same size on both sides) ---------- */
+/* filter panels (same size on both sides) */
 
 .ex-panel {
     box-sizing: border-box;
@@ -113,7 +112,7 @@
 }
 .ex-field input:focus, .ex-field select:focus { outline: 2px solid #B08D57; outline-offset: 1px; }
 
-/* ---------- collapsed filter summary ---------- */
+/* collapsed filter summary */
 
 .ex-filter-summary {
     display: flex;
@@ -164,7 +163,7 @@
 }
 .ex-filter-summary + .ex-panel { margin-top: 6px; }
 
-/* ---------- include-in-report chips ---------- */
+/* include-in-report chips */
 
 .ex-chips { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ex-cols:not(.ex-cols-2) .ex-chips { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -186,7 +185,7 @@
 .ex-check-text small { font-size: 11.5px; color: #6F665E; }
 .ex-check-text em { font-style: normal; font-size: 12px; color: #6F5326; }
 
-/* ---------- original-file picker ---------- */
+/* original-file picker */
 
 .ex-toolbar { display: flex; align-items: center; gap: 14px; font-size: 12.5px; }
 .ex-spacer { flex: 1; }
@@ -213,7 +212,7 @@
 .ex-file-name { flex: 1; min-width: 0; font-weight: 600; color: #2A2622; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ex-file-meta { max-width: 38%; font-size: 12px; color: #6F665E; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* ---------- messages ---------- */
+/* messages */
 
 .ex-hint { margin: 8px 0 0; font-size: 12px; color: #6F665E; }
 .ex-hint-error { color: #7A2E25; }

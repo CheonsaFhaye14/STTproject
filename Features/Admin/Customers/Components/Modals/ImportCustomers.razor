@@ -136,12 +136,10 @@
 
         var selectedRows = selectedGroups.SelectMany(g => g.Rows).ToList();
 
-        // Nothing matched the selection. The results modal reports these groups as
-        // "not processed" instead of failing silently.
+        // Nothing matched the selection.
         if (selectedRows.Count == 0) return;
 
-        // CommitPreparedRowsAsync quietly returns 0 when there is no user, so stop here
-        // and give every selected row a reason instead of pretending it was saved.
+        // CommitPreparedRowsAsync quietly returns 0.
         if (userId <= 0)
         {
             foreach (var row in selectedRows)

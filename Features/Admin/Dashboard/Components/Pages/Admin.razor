@@ -7,8 +7,6 @@
 @using Microsoft.AspNetCore.Components
 @using STTproject.Services
 @using Microsoft.Extensions.Logging
-@using STTproject.Services.Diagnostics
-@implements IDisposable
 
 <LoadingOverlay Show="isLoading" Title="Loading dashboard…" Subtitle="Fetching the latest figures."
                 IconClass="fa-solid fa-chart-line" />
@@ -108,9 +106,6 @@
     [Inject] private NavigationManager Navigation { get; set; } = default!;
     [Inject] private IAdminDashboardService DashboardService { get; set; } = default!;
     [Inject] private ILogger<Admin> Logger { get; set; } = default!;
-    [Inject] private PageMetrics Metrics { get; set; } = default!;
-
-    private PageVisit? visit;
 
     private bool isLoading = true;
     private string? loadError;
@@ -130,13 +125,9 @@
     private string Sel(string key) => panel == key ? "sel" : "";
     private string On(string key) => panel == key ? "on" : "";
 
-    // Runs once per component instance. The page has no parameters, so nothing re-triggers it.
-    // Prerendering and the live page are two separate instances: the prerender only checks access and
-    // shows the loading overlay; the dashboard data is loaded once, by the live (interactive) instance.
+    // Runs once per component instance.
     protected override async Task OnInitializedAsync()
     {
-        visit = Metrics.StartVisit("Admin");
-        using var _ = visit?.Measure("Admin.OnInitialized");
         isLoading = true;
 
         if (!UserContext.UserId.HasValue)
@@ -145,10 +136,8 @@
             return;
         }
 
-        // Access is checked against the database in both passes (the account must still be active and an
-        // admin; the cookie alone isn't enough). This is never carried over from the prerender.
-        var userId = UserContext.UserId.Value;
-        var user = await visit.TimeAsync("Admin.RoleCheck", () => HomeService.GetUserAsync(userId));
+        // Access is checked against the database in both passes.
+        var user = await HomeService.GetUserAsync(UserContext.UserId.Value);
         if (user == null || !string.Equals(user.Role, "Admin", StringComparison.OrdinalIgnoreCase))
         {
             Navigation.NavigateTo("/home", forceLoad: true);
@@ -171,10 +160,10 @@
         try
         {
             // Each service call uses its own DbContext, so these can run together.
-            var salesTask = visit.TimeAsync("Admin.Sales", DashboardService.GetSalesAsync);
-            var errorsTask = visit.TimeAsync("Admin.PendingErrors", DashboardService.GetPendingErrorsAsync);
-            var pricesTask = visit.TimeAsync("Admin.PriceIncreases", DashboardService.GetPendingPriceIncreasesAsync);
-            var recordsTask = visit.TimeAsync("Admin.Records", DashboardService.GetRecordsAsync);
+            var salesTask = DashboardService.GetSalesAsync();
+            var errorsTask = DashboardService.GetPendingErrorsAsync();
+            var pricesTask = DashboardService.GetPendingPriceIncreasesAsync();
+            var recordsTask = DashboardService.GetRecordsAsync();
             await Task.WhenAll(salesTask, errorsTask, pricesTask, recordsTask);
 
             sales = salesTask.Result;
@@ -197,18 +186,4 @@
             isLoading = false;
         }
     }
-
-    protected override void OnAfterRender(bool firstRender)
-    {
-        if (firstRender) visit?.Mark("first interactive render");
-        if (!isLoading && !loadedMarked && visit is not null)
-        {
-            loadedMarked = true;
-            visit.Mark("dashboard shown");
-        }
-    }
-
-    private bool loadedMarked;
-
-    public void Dispose() => visit?.Dispose();
 }

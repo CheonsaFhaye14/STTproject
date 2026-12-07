@@ -4,16 +4,10 @@ using STTproject.Features.User.SalesInvoice.DTOs;
 
 namespace STTproject.Features.User.SalesInvoice.Services;
 
-/// <summary>
-/// The warning report doubles as a fix file: the user picks a customer / item in its "Fix - Pick ..." columns and re-imports it.
-/// This is the one place that knows those column names and how a pick is written and read back.
-/// A pick is a readable label ending in an ID token ("[C:12]", "[I:5/U:9]"). The token is never trusted on its own:
-/// it is only applied when it names one of the candidates the import computed again for that decision.
-/// </summary>
+// The warning report doubles as a fix file.
 public static partial class WarningFixFile
 {
-    // Every appended column starts with this prefix, so it can never match a template header alias
-    // (template matching is exact on normalized header text).
+    // Every appended column starts with this prefix.
     public const string Prefix = "Fix - ";
     public const string WarningHeader = "Fix - Warning";
     public const string PickCustomerHeader = "Fix - Pick Customer";
@@ -21,7 +15,7 @@ public static partial class WarningFixFile
     public const string StatusHeader = "Fix - Status";
     public const string SourceRowHeader = "Fix - Source Row";
 
-    /// <summary>Hidden sheet holding the dropdown lists. Hidden sheets are never matched by an import template.</summary>
+    // Hidden sheet holding the dropdown lists.
     public const string PicksSheetName = "_Picks";
 
     // Excel compares data-validation list entries up to 255 characters.
@@ -73,7 +67,7 @@ public static partial class WarningFixFile
             ? PickState.Valid : PickState.Unreadable;
     }
 
-    /// <summary>The 0-based column of a fix header in a sheet's raw headers, or -1. The last one wins if a file somehow has two.</summary>
+    // The 0-based column of a fix header in a sheet's raw headers, or -1.
     public static int FindColumn(IReadOnlyList<string> rawHeaders, string header)
     {
         for (var i = rawHeaders.Count - 1; i >= 0; i--)
@@ -82,7 +76,7 @@ public static partial class WarningFixFile
         return -1;
     }
 
-    /// <summary>The readable part of a pick, without its ID token: "C1 - ONE [C:1]" → "C1 - ONE".</summary>
+    // The readable part of a pick, without its ID token: "C1 - ONE [C:1]" → "C1 - ONE".
     public static string StripToken(string value) => AnyTokenRegex().Replace(value, string.Empty).Trim();
 
     [GeneratedRegex(@"\s*\[(?:C:\d+|I:\d+/U:\d+)\]\s*$")]

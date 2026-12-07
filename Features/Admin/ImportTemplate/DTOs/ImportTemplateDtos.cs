@@ -46,7 +46,7 @@ public static class ValueMapOptions
     }
 }
 
-/// <summary>One row in the list page table.</summary>
+// One row in the list page table.
 public sealed class ImportTemplateListItemDto
 {
     public int ImportTemplateId { get; set; }
@@ -64,7 +64,7 @@ public sealed class ImportTemplateListItemDto
     public int ColumnCount { get; set; }
     public DateTime? LastChangedDate { get; set; }
 
-    /// <summary>A blank subd means this is the global default for the import type.</summary>
+    // A blank subd means this is the global default for the import type.
     public bool IsGlobalDefault => SubDistributorId is null && string.IsNullOrWhiteSpace(Principal);
 
     public string ScopeLabel =>
@@ -79,56 +79,56 @@ public sealed class ImportTemplateAliasEditDto
     public string AliasText { get; set; } = string.Empty;
     public int SortOrder { get; set; }
 }
-/// <summary>The template being created or edited, with its sheets.</summary>
+// The template being created or edited, with its sheets.
 public sealed class ImportTemplateEditDto
 {
-    /// <summary>0 for a new template.</summary>
+    // 0 for a new template.
     public int ImportTemplateId { get; set; }
 
     public string ImportType { get; set; } = "SalesInvoice";
     public string TemplateName { get; set; } = string.Empty;
 
-    /// <summary>Null = global default for the import type.</summary>
+    // Null = global default for the import type.
     public int? SubDistributorId { get; set; }
     public string? Principal { get; set; }
 
     public bool IsActive { get; set; } = true;
 
-    /// <summary>Loaded from the database; the service uses it to bump the version on save.</summary>
+    // Loaded from the database; the service uses it to bump the version on save.
     public int Version { get; set; } = 1;
 
     public List<ImportTemplateSheetEditDto> Sheets { get; set; } = new();
 
-    /// <summary>True when no subd and no principal is set. Computed from the two fields above, so it isn't serialized into drafts.</summary>
+    // True when no subd and no principal is set.
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsGlobalDefault => SubDistributorId is null && string.IsNullOrWhiteSpace(Principal);
 }
 
-/// <summary>How to find one sheet in the workbook, where its header is, and which columns it holds.</summary>
+// How to find one sheet in the workbook, where its header is, and which columns it holds.
 public sealed class ImportTemplateSheetEditDto
 {
-    /// <summary>0 for a new sheet.</summary>
+    // 0 for a new sheet.
     public int ImportTemplateSheetId { get; set; }
 
-    /// <summary>Client-side identity so Blazor keeps the right sheet tab when sheets are added or removed.</summary>
+    // Client-side identity so Blazor keeps the right sheet tab when sheets are added or removed.
     public Guid RowKey { get; set; } = Guid.NewGuid();
 
-    /// <summary>Admin's own name for this sheet, e.g. "Sales". Not the name inside the Excel file.</summary>
+    // Admin's own name for this sheet, e.g. "Sales".
     public string SheetLabel { get; set; } = string.Empty;
 
-    /// <summary>Any / Exact / Contains / Position / Ignore.</summary>
+    // Any / Exact / Contains / Position / Ignore.
     public string SheetMatchMode { get; set; } = SheetMatchModes.Any;
 
-    /// <summary>The name, text, or position number, depending on the match mode. Empty for Any and Ignore.</summary>
+    // The name, text, or position number, depending on the match mode.
     public string? SheetMatchValue { get; set; }
     public int HeaderRowCount { get; set; } = 1;
 
     public bool IsRequired { get; set; } = true;
 
-    /// <summary>Automatic / Fixed.</summary>
+    // Automatic / Fixed.
     public string HeaderRowMode { get; set; } = HeaderRowModes.Automatic;
 
-    /// <summary>Only used when HeaderRowMode is Fixed.</summary>
+    // Only used when HeaderRowMode is Fixed.
     public int? HeaderRowNumber { get; set; }
 
     public int SortOrder { get; set; }
@@ -136,50 +136,50 @@ public sealed class ImportTemplateSheetEditDto
     public List<ImportTemplateColumnEditDto> Columns { get; set; } = new();
 }
 
-/// <summary>One row of the column grid: "this header in the file means this field, read this way".</summary>
+// One row of the column grid: "this header in the file means this field, read this way".
 public sealed class ImportTemplateColumnEditDto
 {
-    /// <summary>0 for a new row. Used to line rows up when saving.</summary>
+    // 0 for a new row.
     public int ImportTemplateColumnId { get; set; }
 
-    /// <summary>Client-side identity so Blazor keeps the right row when rows are added or removed.</summary>
+    // Client-side identity so Blazor keeps the right row when rows are added or removed.
     public Guid RowKey { get; set; } = Guid.NewGuid();
 
-    /// <summary>The header as it usually appears in the subd's file.</summary>
+    // The header as it usually appears in the subd's file.
     public string HeaderText { get; set; } = string.Empty;
 
-    /// <summary>Must be one of the registry keys for the import type. Null only when IsIgnored.</summary>
+    // Must be one of the registry keys for the import type.
     public string? FieldKey { get; set; }
 
-    /// <summary>How the value is cleaned or extracted: Direct, Trim, Regex...</summary>
+    // How the value is cleaned or extracted: Direct, Trim, Regex...
     public string RuleType { get; set; } = ColumnRuleTypes.Direct;
 
-    /// <summary>Extra settings for a rule, e.g. the pattern for Regex.</summary>
+    // Extra settings for a rule, e.g. the pattern for Regex.
     public string? OptionsJson { get; set; }
 
     public bool IsRequired { get; set; }
     public int SortOrder { get; set; }
     public List<ImportTemplateAliasEditDto> Aliases { get; set; } = new();
 
-    /// <summary>Every header that means this field: the main one first, then the aliases. Blanks left out.</summary>
+    // Every header that means this field: the main one first, then the aliases.
     [System.Text.Json.Serialization.JsonIgnore]
     public IEnumerable<string> HeaderTexts =>
         new[] { HeaderText }.Concat(Aliases.Select(a => a.AliasText))
             .Where(h => !string.IsNullOrWhiteSpace(h));
 }
 
-/// <summary>Input for the "clone template" modal.</summary>
+// Input for the "clone template" modal.
 public sealed class CloneImportTemplateDto
 {
     public int SourceTemplateId { get; set; }
 
-    /// <summary>Null = clone as a global default.</summary>
+    // Null = clone as a global default.
     public int? TargetSubDistributorId { get; set; }
     public string? TargetPrincipal { get; set; }
     public string? TemplateName { get; set; }
 }
 
-/// <summary>Returned by save, clone and activate calls so the page can show errors.</summary>
+// Returned by save, clone and activate calls so the page can show errors.
 public sealed class ImportTemplateSaveResult
 {
     public bool Success => Errors.Count == 0;
@@ -196,7 +196,7 @@ public sealed class ImportTemplateSaveResult
     }
 }
 
-/// <summary>Subd dropdown option on the list and edit pages.</summary>
+// Subd dropdown option on the list and edit pages.
 public sealed class SubDistributorOptionDto
 {
     public int SubDistributorId { get; set; }
@@ -216,7 +216,7 @@ public static class ImportTemplateSortModes
     public const string MostColumns = "MostColumns";
 }
 
-/// <summary>Filters for the template list page. Null means "don't filter on this".</summary>
+// Filters for the template list page.
 public sealed class ImportTemplateFilterDto
 {
     public string? ImportType { get; set; }

@@ -106,8 +106,7 @@ public class MapItemService : IMapItemService
             .OrderBy(item => item.CompanyItemCode)
             .ToListAsync(cancellationToken);
 
-        // Price history is read once: only pending rows and rows applied since the cutoff (a handful), instead of
-        // three lookups per item (which cost ~380 ms of worktable spools for 10k items). See PendingPriceHistory.
+        // Price history is read once.
         var historyRows = await context.CompanyItemPriceHistories
             .AsNoTracking()
             .Where(h => h.AppliedDate == null || h.AppliedDate >= recentCutoff)
@@ -133,7 +132,7 @@ public class MapItemService : IMapItemService
     {
         await using var context = _contextFactory.CreateDbContext();
 
-        // Normally the active items; with inactiveOnly, the deactivated ones (kept because invoices still use them).
+        // Normally the active items.
         var subdItemsQuery = context.SubdItems
             .AsNoTracking()
             .Where(si => si.IsActive != inactiveOnly)
@@ -402,8 +401,7 @@ public class MapItemService : IMapItemService
     {
         if (uomEntries == null) return false;
 
-        // Conversions are relative to the company stock UOM (found by name, always 1); the item needs no row for it.
-        // UomEntry.IsStockUom is only the page's marker for that unit and is not stored.
+        // Conversions are relative to the company stock UOM.
         if (uomEntries.Values.Any(e => e.Conversion is <= 0))
             throw new InvalidOperationException("Every conversion must be greater than zero.");
 
@@ -593,10 +591,7 @@ public class MapItemService : IMapItemService
         }
     }
 
-    /// <summary>
-    /// Deactivates an item (its invoices keep pointing to it) or reactivates it. Reactivating is refused when an active
-    /// item of the same sub distributor now uses the same code.
-    /// </summary>
+    // Deactivates an item (its invoices keep pointing to it) or reactivates it.
     public async Task<UpdateSubdItemResult> SetSubdItemActiveAsync(int subdItemId, bool isActive, int currentUserId, CancellationToken cancellationToken = default)
     {
         await using var context = _contextFactory.CreateDbContext();

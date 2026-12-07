@@ -57,10 +57,10 @@ public sealed class TemplateTestResult
     public List<string> Notes { get; } = new();
     public List<TemplateTestSheet> Sheets { get; } = new();
 
-    /// <summary>Everything wrong or worth a look, blocking first. This is what the UI lists.</summary>
+    // Everything wrong or worth a look, blocking first.
     public List<TemplateTestIssue> Issues { get; } = new();
 
-    /// <summary>The worksheets in the file and which template sheet reads each one.</summary>
+    // The worksheets in the file and which template sheet reads each one.
     public List<TemplateTestFileSheet> FileSheets { get; } = new();
 
     public TestVerdict Verdict =>
@@ -87,12 +87,12 @@ public sealed class TemplateTestSheet
     public List<string> Problems { get; } = new();
     public List<TemplateTestColumn> Columns { get; } = new();
 
-    /// <summary>One entry per system field the template maps on this sheet, in template order.</summary>
+    // One entry per system field the template maps on this sheet, in template order.
     public List<TemplateTestField> Fields { get; } = new();
     public List<TemplateTestRow> Rows { get; } = new();
 }
 
-/// <summary>What became of one system field on one sheet: found (and through which header), missing, or ambiguous.</summary>
+// What became of one system field on one sheet.
 public sealed class TemplateTestField
 {
     public string FieldKey { get; init; } = "";
@@ -102,10 +102,10 @@ public sealed class TemplateTestField
     public string? FoundHeader { get; init; }
     public bool IsAlias { get; init; }
 
-    /// <summary>Every header the template accepts for this field (primary first, then aliases).</summary>
+    // Every header the template accepts for this field (primary first, then aliases).
     public List<string> LookedFor { get; init; } = new();
 
-    /// <summary>The file columns this field matched. More than one only when the field is ambiguous.</summary>
+    // The file columns this field matched.
     public List<TemplateTestSourceColumn> Sources { get; } = new();
 }
 
@@ -114,11 +114,7 @@ public sealed record TemplateTestSourceColumn(string Header, int ColumnIndex)
     public string Letter => XLHelper.GetColumnLetterFromNumber(ColumnIndex);
 }
 
-/// <param name="ColumnIndex">Where the header was found, or null if it isn't in the sheet.</param>
-/// <param name="IsRequired">True only when the field is required and none of its aliases was found.</param>
-/// <param name="IsUsed">The field is read from this column.</param>
-/// <param name="IsAmbiguous">Found, but its field matched more than one column, so it isn't read.</param>
-/// <param name="IsAlias">The header is an alias of the column's primary header, not the primary itself.</param>
+// Where the header was found, or null if it isn't in the sheet.
 public sealed record TemplateTestColumn(
     string HeaderText, string? FieldKey, int? ColumnIndex, bool IsRequired, bool IsUsed = true, bool IsAmbiguous = false,
     bool IsAlias = false);
@@ -146,7 +142,7 @@ public sealed class ImportTemplateTestService : IImportTemplateTestService
     {
         var result = new TemplateTestResult();
 
-        // Structure only: an incomplete template can still be tested. Missing required groups are reported, not blocking.
+        // Structure only: an incomplete template can still be tested.
         var errors = ImportTemplateValidator.ValidateStructure(template);
         if (errors.Count > 0)
         {
@@ -450,7 +446,7 @@ public sealed class ImportTemplateTestService : IImportTemplateTestService
         }
     }
 
-    // One entry per field, from the per-header results. Ambiguous fields also get every file column that matched.
+    // One entry per field, from the per-header results.
     private static void BuildFields(string importType, ResolvedWorksheet rs, TemplateTestSheet r)
     {
         var candidate = rs.Inspection.GetCandidate(rs.HeaderRow!.Value, rs.HeaderRowCount);
@@ -537,7 +533,7 @@ public sealed class ImportTemplateTestService : IImportTemplateTestService
         return value;
     }
 
-    // The cell as the file shows it. A real Excel date is shown the way Excel formats it.
+    // The cell as the file shows it.
     private static string RawText(IXLCell cell)
     {
         try

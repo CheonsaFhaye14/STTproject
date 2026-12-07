@@ -4,8 +4,7 @@
 @code {
     protected override void OnInitialized()
     {
-        // forceLoad = full page request, so the login page's server-side pass can read
-        // the auth cookie and route a signed-in user to /admin or /home.
+        // forceLoad = full page request.
         Nav.NavigateTo("/", forceLoad: true);
     }
 }

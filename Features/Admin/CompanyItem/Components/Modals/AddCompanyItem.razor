@@ -2,8 +2,7 @@
 @inject STTproject.Features.Admin.CompanyItem.Services.IAdminCompanyItemService AdminCompanyItemService
 @inject STTproject.Services.IUserContextService UserContextService
 
-@* Rendered only after the item has loaded: the modal then opens once, at its final size, instead of
-   opening around a small loading box and growing. *@
+@* Rendered only after the item has loaded. *@
 @if (isLoaded)
 {
     <Modal ShowModal="true" Width="780px" MaxWidth="100%" MaxHeight="92vh" IconType="ModalIconType.ItemView"
@@ -13,7 +12,7 @@
             <div class="ci">
                 @if (isEdit && isLoaded)
                 {
-                    @* ---------- Facts + tabs ---------- *@
+                    @* Facts + tabs *@
                     <div class="ci-bar">
                         <span class="ci-fact">
                             <small>Status</small><b>@(IsActive ? "Active" : "Inactive")</b>
@@ -43,7 +42,7 @@
                     }
                     else if (isEdit && activeTab == Tab.History)
                     {
-                        @* ---------- Price history ---------- *@
+                        @* Price history *@
                         @if (NextChange is { } next)
                         {
                             <div class="ci-next">
@@ -136,7 +135,7 @@
                     }
                     else if (isViewMode)
                     {
-                        @* ---------- View ---------- *@
+                        @* View *@
                         <div class="ci-view">
                             <div class="ci-item">
                                 <div class="ci-item-top">
@@ -220,7 +219,7 @@
                                             }
                 else
                                             {
-                                                @* ---------- Form (add + edit) ---------- *@
+                                                @* Form (add + edit) *@
                                                 <section class="ci-sec">
                                                     <div class="ci-sec-h"><span class="ci-num">1</span>
                                                         <h3>Company Item Details</h3>
@@ -439,7 +438,7 @@ viewSnapshot;
         Errors.TryGetValue(key, out var msg) ? msg : string.Empty;
     private IReadOnlyList<CompanyItemPriceHistoryDto> PriceHistory { get; set; } = new List<CompanyItemPriceHistoryDto>();
 
-    // ---------- display helpers ----------
+    // display helpers
     private bool IsKcpi => string.Equals(Principal?.Trim(), "KCPI", StringComparison.OrdinalIgnoreCase);
 
     // Existing items show whichever prices they actually have; new items follow the principal.
@@ -506,8 +505,7 @@ viewSnapshot;
 
     protected override async Task OnInitializedAsync()
     {
-        // Set before the first await: Blazor renders as soon as this method awaits, and an existing
-        // item must open in view mode, not flash the edit form while it loads.
+        // Set before the first await.
         isViewMode = isEdit;
 
         // Each call opens its own DbContext, so the lists can load at the same time.

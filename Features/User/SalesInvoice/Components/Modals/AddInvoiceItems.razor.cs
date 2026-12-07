@@ -56,7 +56,6 @@ public partial class AddInvoiceItems
     private void RefreshDraftAmount()
     {
         var p = CurrentPrice;
-        CurrentUnitPrice = p is { IsPriced: true } ? p.UnitPrice : null;
         NewItem.Amount = p is { IsPriced: true } && NewItem.Quantity > 0
             ? p.AmountFor(NewItem.Quantity, IsCredit)
             : 0m;
@@ -99,7 +98,6 @@ public partial class AddInvoiceItems
     public InputItemModel NewItem { get; set; } = CreateNewItem();
     private SubdItem? CurrentSubdItem { get; set; }
     private ItemsUom? CurrentUom { get; set; }
-    private decimal? CurrentUnitPrice { get; set; }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -243,7 +241,6 @@ SelectedSubdistributorId);
             NewItem.ItemName = GetItemDisplayLabel(selected);
             NewItem.ItemsUomId = 0;
             CurrentUom = null;
-            CurrentUnitPrice = null;
         }
         else
         {
@@ -253,7 +250,6 @@ SelectedSubdistributorId);
             NewItem.ItemName = string.Empty;
             NewItem.ItemsUomId = 0;
             CurrentUom = null;
-            CurrentUnitPrice = null;
         }
 
         RevalidateIfNeeded();
@@ -270,7 +266,6 @@ SelectedSubdistributorId);
             NewItem.SubdItemId = 0;
             NewItem.ItemsUomId = 0;
             CurrentUom = null;
-            CurrentUnitPrice = null;
             RevalidateIfNeeded();
             _ = OnDraftChanged.InvokeAsync();
             return Task.CompletedTask;
@@ -283,7 +278,6 @@ SelectedSubdistributorId);
         NewItem.SubdItemId = selected.SubdItemId;
         NewItem.ItemsUomId = 0;
         CurrentUom = null;
-        CurrentUnitPrice = null;
         RevalidateIfNeeded();
         _ = OnDraftChanged.InvokeAsync();
         return Task.CompletedTask;
@@ -301,7 +295,6 @@ SelectedSubdistributorId);
             NewItem.SubdItemId = 0;
             NewItem.ItemsUomId = 0;
             CurrentUom = null;
-            CurrentUnitPrice = null;
         }
 
         RevalidateIfNeeded();
@@ -479,7 +472,6 @@ SelectedSubdistributorId);
         NewItem.Quantity = 1;
         CurrentSubdItem = null;
         CurrentUom = null;
-        CurrentUnitPrice = null;
         ShowValidationErrors = false;
         ValidationErrors.Clear();
     }
@@ -584,7 +576,6 @@ SelectedSubdistributorId);
         NewItem.ItemName = GetItemDisplayLabel(selected);
         NewItem.ItemsUomId = 0;
         CurrentUom = null;
-        CurrentUnitPrice = null;
         return true;
     }
 

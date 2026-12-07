@@ -10,8 +10,6 @@ namespace STTproject.Features.Admin.Users.DTOs
         public bool IsActive { get; set; }
         public DateTime CreatedDate { get; set; }
         public DateTime? UpdatedDate { get; set; }
-        // public int? CreatedBy { get; set; }
-        // public int? UpdatedBy { get; set; }
     }
 
     public class UserCreateDto
@@ -22,7 +20,6 @@ namespace STTproject.Features.Admin.Users.DTOs
         public string? Email { get; set; }
         public string? Role { get; set; }
         public bool IsActive { get; set; }
-        // public int? CreatedBy { get; set; }
     }
 
     public class UserUpdateDto
@@ -34,6 +31,5 @@ namespace STTproject.Features.Admin.Users.DTOs
         public string? Email { get; set; }
         public string? Role { get; set; }
         public bool IsActive { get; set; }
-        // public int? UpdatedBy { get; set; }
     }
 }

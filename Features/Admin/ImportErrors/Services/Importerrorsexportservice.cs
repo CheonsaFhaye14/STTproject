@@ -15,16 +15,16 @@ namespace STTproject.Features.Admin.ImportErrors.Services
     {
         Task<ImportErrorExportResult> ExportAsync(ImportErrorExportRequest request, CancellationToken ct = default);
 
-        /// <summary>Most original files one export may contain (config key ImportErrorExport:MaxFiles, default 200).</summary>
+        // Most original files one export may contain (config key ImportErrorExport:MaxFiles, default 200).
         int MaxFiles { get; }
 
-        /// <summary>Distinct files the request would export, using the same scope rules as ExportAsync. Identical uploads count once.</summary>
+        // Distinct files the request would export, using the same scope rules as ExportAsync.
         Task<int> GetFileCountAsync(ImportErrorExportRequest request, CancellationToken ct = default);
 
-        /// <summary>One page of uploaded files for the picker. Independent of the error filters.</summary>
+        // One page of uploaded files for the picker.
         Task<ImportFilePage> GetFilesAsync(ImportFileFilter filter, int page, int pageSize, CancellationToken ct = default);
 
-        /// <summary>Up to <paramref name="limit"/> ImportBatchIds matching the filter (for "select all matching").</summary>
+        // Up to limit ImportBatchIds matching the filter (for "select all matching").
         Task<IReadOnlyList<int>> GetMatchingFileIdsAsync(ImportFileFilter filter, int limit, CancellationToken ct = default);
 
         Task<ImportFileFilterOptions> GetFileFilterOptionsAsync(CancellationToken ct = default);
@@ -48,30 +48,30 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             _files = files;
             _user = user;
 
-            // Interim limit: the ZIP is built in memory. Raise it once exports are streamed or run in the background.
+            // Interim limit: the ZIP is built in memory.
             _maxFiles = int.TryParse(configuration["ImportErrorExport:MaxFiles"], out var configured) && configured > 0
                 ? configured : 200;
         }
 
         public int MaxFiles => _maxFiles;
 
-        // ---- neutral shapes: everything schema-specific is read once, in LoadAsync ----
+        // neutral shapes: everything schema-specific is read once, in LoadAsync
 
-        /// <summary>One affected Excel row, read from the stored evidence. RowData keeps the source file's own headers and cell text, in column order.</summary>
+        // One affected Excel row, read from the stored evidence.
         private sealed record AffectedRow(string? Sheet, int? RowNumber, string? Invoice, bool Reported,
             string? ProblemField, string? ProblemValue, IReadOnlyList<KeyValuePair<string, string>>? RowData);
 
-        /// <summary>Everything stored for one error in one file: its rows, every affected invoice, and whether the row list was cut at the storage limit.</summary>
+        // Everything stored for one error in one file.
         private sealed record PairRows(List<AffectedRow> Rows, bool Truncated, List<string> Invoices);
 
-        /// <summary>One error in one physical file. Uploads of the identical file (same ImportFileId) share one group, so their rows are listed once.</summary>
+        // One error in one physical file.
         private sealed record AffectedGroup(int ErrorId, string FileKey, List<LinkRec> Links, PairRows Pair)
         {
             public int Occurrences => Links.Count == 0 ? 0 : Links.Max(l => l.Occurrences);
             public IEnumerable<int> BatchIds => Links.Select(l => l.BatchId).Distinct().OrderBy(i => i);
         }
 
-        /// <summary>One line of the Affected Rows sheet, before the dynamic source columns are laid out.</summary>
+        // One line of the Affected Rows sheet, before the dynamic source columns are laid out.
         private sealed record AffectedEntry(int ErrorId, string ErrorType, string FileName, string BatchIds, string? Sheet, int? Row,
             string? Role, string? ProblemField, string? ProblemValue, string? Invoice, string? Note,
             IReadOnlyList<KeyValuePair<string, string>>? Data);
@@ -86,7 +86,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
 
         private sealed record Sheet(string Name, string[] Headers, List<object?[]> Rows, int MaxColWidth = 60);
 
-        /// <summary>One physical original file: every upload (batch) that stored identical content is listed in BatchIds.</summary>
+        // One physical original file.
         private sealed class FileRef
         {
             public int? FileId;
@@ -102,7 +102,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
         private static string FileKey(int? importFileId, int batchId) =>
             importFileId.HasValue ? "file:" + importFileId.Value : "batch:" + batchId;
 
-        // Problems with the file as a whole: they are not tied to one Excel row, so "Excel Row" is legitimately empty.
+        // Problems with the file as a whole.
         private static readonly HashSet<string> FileLevelTypes = new(StringComparer.OrdinalIgnoreCase)
         {
             "FileUnreadable", "RequiredSheetMissing", "MissingRequiredHeaders", "AmbiguousColumns", "AmbiguousSheet",
@@ -111,8 +111,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
 
         public async Task<ImportErrorExportResult> ExportAsync(ImportErrorExportRequest request, CancellationToken ct = default)
         {
-            // Rule 8: only a signed-in user can export, and only files tied to the errors they selected
-            // are ever read (batch ids come from the database, never from the request).
+            // Rule 8: only a signed-in user can export.
             var userId = _user.UserId ?? 0;
             if (userId <= 0)
                 throw new ImportErrorExportException("Your session could not be verified. Please sign in again.");
@@ -123,7 +122,6 @@ namespace STTproject.Features.Admin.ImportErrors.Services
 
             await using var ctx = await _factory.CreateDbContextAsync(ct);
             // Errors are needed for the report, and to find "files related to the selected errors".
-            // "All files" and "Selected files" without a report never touch the error tables.
             var errors = new List<ErrorRec>();
             var links = new List<LinkRec>();
             if (wantsReport || filesFromErrors)
@@ -137,7 +135,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             var stamp = DateTime.UtcNow;
             var result = new ImportErrorExportResult { ErrorCount = errors.Count };
 
-            // ---- the report ----
+            // the report
             List<Sheet>? sheets = null;
             if (wantsReport)
             {
@@ -162,7 +160,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
                 return result;
             }
 
-            // ---- original files: one per distinct file, even when many uploads or errors point at it ----
+            // original files: one per distinct file, even when many uploads or errors point at it
             var groups = await ResolveFilesAsync(ctx, request, links, ct);
 
             var missing = new List<string>();
@@ -170,14 +168,14 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             var exported = new List<ExportedFile>();
             var byHash = new Dictionary<string, ExportedFile>(StringComparer.Ordinal);
             var usedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            // "Both" puts the folder at Original_Files/; originals-only wraps everything in Entriel_Original_Files/.
+            // "Both" puts the folder at Original_Files/.
             var filesRoot = wantsReport ? "Original_Files" : "Entriel_Original_Files";
 
             foreach (var g in groups)
             {
                 ct.ThrowIfCancellationRequested();
 
-                // Identical uploads share one stored file, so any of them can supply it. Newest first.
+                // Identical uploads share one stored file, so any of them can supply it.
                 byte[]? bytes = null;
                 foreach (var id in g.BatchIds.OrderByDescending(i => i))
                 {
@@ -192,7 +190,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
                     continue;
                 }
 
-                // Older uploads were stored one copy per batch. If the content is byte-for-byte the same, it is exported once.
+                // Older uploads were stored one copy per batch.
                 var hash = Convert.ToHexString(SHA256.HashData(bytes));
                 if (byHash.TryGetValue(hash, out var already))
                 {
@@ -220,7 +218,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             if (exported.Count == 0 && !wantsReport)
                 throw new ImportErrorExportException("The original files for this selection could not be found.");
 
-            // The index tells the admin which upload (batch) each file in the ZIP came from, who uploaded it and when.
+            // The index tells the admin which upload.
             var filesSheet = await BuildFilesSheetAsync(ctx, exported, missingGroups, ct);
             sheets?.Add(filesSheet);
 
@@ -255,9 +253,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             return path;
         }
 
-        // =====================================================================================
         // Original files: scope, limit, and the file picker
-        // =====================================================================================
 
         private int RequireSignedIn()
         {
@@ -270,11 +266,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
         private ImportErrorExportException TooManyFiles(int count, string advice) =>
             new($"This export would include {count:N0} files, but the limit is {_maxFiles:N0} per export. {advice}");
 
-        /// <summary>
-        /// Groups uploads into physical files. Uploads that share an ImportFileId stored identical content, so they become one entry
-        /// listing every batch. An upload without an ImportFileId (older data) stays on its own here; identical content is still
-        /// combined later, when the bytes are read.
-        /// </summary>
+        // Groups uploads into physical files.
         private static List<FileRef> GroupFiles(IEnumerable<(int BatchId, string FileName, int? FileId)> uploads)
         {
             var byKey = new Dictionary<string, FileRef>(StringComparer.Ordinal);
@@ -296,11 +288,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             return list;
         }
 
-        /// <summary>
-        /// The distinct files to export, decided on the server from the request's scope. Batch ids from the request are
-        /// only ever used to look rows up again: a selected id that no longer exists or no longer matches the filter is refused.
-        /// The limit counts distinct files (identical uploads count once) and is checked before any file is read.
-        /// </summary>
+        // The distinct files to export, decided on the server from the request's scope.
         private async Task<List<FileRef>> ResolveFilesAsync(
             EntrielContext ctx, ImportErrorExportRequest request, List<LinkRec> links, CancellationToken ct)
         {
@@ -468,7 +456,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             };
         }
 
-        /// <summary>All uploaded batches matching the picker filters, with or without errors.</summary>
+        // All uploaded batches matching the picker filters, with or without errors.
         internal static IQueryable<ImportBatch> FilteredFiles(EntrielContext ctx, ImportFileFilter f)
         {
             var q = ctx.ImportBatches.AsNoTracking().AsQueryable();
@@ -498,14 +486,11 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             return q;
         }
 
-        /// <summary>Midnight of a Philippine calendar date, as UTC.</summary>
+        // Midnight of a Philippine calendar date, as UTC.
         private static DateTime PhDateToUtc(DateTime phDate) =>
             DateTime.SpecifyKind(phDate.Date, DateTimeKind.Unspecified).AddHours(-8);
 
-        /// <summary>
-        /// The "Original Files" sheet: one row per file in the ZIP (and per file that was asked for but not found), with every upload
-        /// that stored it. This is how an admin sees which uploads were combined into one file.
-        /// </summary>
+        // The "Original Files" sheet.
         private static async Task<Sheet> BuildFilesSheetAsync(
             EntrielContext ctx, List<ExportedFile> exported, List<FileRef> missingGroups, CancellationToken ct)
         {
@@ -565,9 +550,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             }, rows, MaxColWidth: 55);
         }
 
-        // =====================================================================================
         // Data access.
-        // =====================================================================================
 
         private static async Task<(List<ErrorRec> Errors, List<LinkRec> Links)> LoadAsync(
             EntrielContext ctx, ImportErrorExportRequest request, CancellationToken ct)
@@ -620,7 +603,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
                     l.Occurrences,
                     FirstSeen = (DateTime?)l.FirstSeenAt,
                     LastSeen = (DateTime?)l.LastSeenAt,
-                    // Linked evidence first; the legacy per-batch DataJson is the fallback (older rows, or evidence not linked yet).
+                    // Linked evidence first; the legacy per-batch DataJson is the fallback.
                     DataJson = l.Evidence != null && l.Evidence.DataJson != null ? l.Evidence.DataJson : l.DataJson
                 })
                 .ToListAsync(ct);
@@ -631,7 +614,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             return (errors, links);
         }
 
-        /// <summary>Which fix the admin opened for this error (stored in ImportError.DataJson by the details page), if any.</summary>
+        // Which fix the admin opened for this error.
         private static (string? Choice, DateTime? At) ReadFixChoice(string? dataJson)
         {
             if (string.IsNullOrWhiteSpace(dataJson)) return (null, null);
@@ -652,7 +635,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             }
         }
 
-        /// <summary>Display names for uploaders, resolvers and the exporting admin.</summary>
+        // Display names for uploaders, resolvers and the exporting admin.
         private static async Task<Dictionary<int, string>> LoadNamesAsync(
             EntrielContext ctx, List<ErrorRec> errors, List<LinkRec> links, int exportedBy, CancellationToken ct)
         {
@@ -683,12 +666,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
                 .Where(e => e.ImportErrorBatches.Any(l => batchIds.Contains(l.ImportBatch.ImportBatchId)));
         }
 
-        /// <summary>
-        /// Reads the evidence of one (error, batch) pair. Evidence written before full row snapshots existed only has "SampleRows"
-        /// (sheet, row, invoice), so those are used when "AffectedRows" is missing. If a batch has neither, the error's own
-        /// SourceRowNumber is used for the batch that first recorded it. Each (sheet, row) appears once. Nothing is invented: a row
-        /// without a stored snapshot has RowData = null.
-        /// </summary>
+        // Reads the evidence of one (error, batch) pair.
         private static PairRows ParseAffectedRows(LinkRec link, ErrorRec? error)
         {
             var rows = new List<AffectedRow>();
@@ -758,10 +736,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             return new PairRows(rows, truncated, invoices);
         }
 
-        /// <summary>
-        /// Combines the evidence of every upload of the same file for one error. Identical files give identical rows, so each
-        /// (sheet, row) is kept once; an upload that lacks the evidence is filled in from one that has it.
-        /// </summary>
+        // Combines the evidence of every upload of the same file for one error.
         private static PairRows Merge(List<PairRows> pairs)
         {
             var rows = new List<AffectedRow>();
@@ -791,7 +766,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             return new PairRows(rows, pairs.Any(p => p.Truncated), invoices);
         }
 
-        /// <summary>The stored row snapshot as header/value pairs in the order they were saved, or null when the row has none.</summary>
+        // The stored row snapshot as header/value pairs in the order they were saved.
         private static List<KeyValuePair<string, string>>? ReadRowData(JsonElement item)
         {
             if (!TryProp(item, "RowData", out var data) || data.ValueKind != JsonValueKind.Object) return null;
@@ -810,10 +785,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             return list;
         }
 
-        /// <summary>
-        /// The value that is actually wrong. Row-level errors store it as "Value". File-level errors (a missing sheet, an
-        /// unreadable file, ...) have no cell value, so it is read from what they do store. Never the error message again.
-        /// </summary>
+        // The value that is actually wrong.
         private static string ProblemValue(string errorType, string? dataJson)
         {
             var direct = ImportErrorPresentation.ExtractProblemValue(dataJson, string.Empty);
@@ -883,7 +855,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             return joined.Length == 0 ? null : joined;
         }
 
-        /// <summary>The error type as an admin reads it. The technical type stays in its own column.</summary>
+        // The error type as an admin reads it.
         private static string FriendlyType(string? errorType)
         {
             bool Is(string type) => string.Equals(errorType, type, StringComparison.OrdinalIgnoreCase);
@@ -909,9 +881,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             return string.IsNullOrWhiteSpace(s) ? null : s;
         }
 
-        // =====================================================================================
         // Report sheets
-        // =====================================================================================
 
         private static readonly string[] AffectedFixedHeaders =
         {
@@ -932,7 +902,6 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             var errorById = errors.ToDictionary(e => e.Id);
 
             // Evidence per (error, physical file), read once and shared by Error Details, Summary and Affected Rows.
-            // Uploads of the identical file are one group, so their rows are listed once, not once per upload.
             var groups = links
                 .GroupBy(l => (l.ErrorId, Key: FileKey(l.ImportFileId, l.BatchId)))
                 .Select(g =>
@@ -948,7 +917,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
 
             var sheets = new List<Sheet>();
 
-            // ---- Summary (optional) ----
+            // Summary (optional)
             if (req.IncludeSummary)
             {
                 int Count(string key) => errors.Count(e => ImportErrorPresentation.StatusKey(e.Status) == key);
@@ -968,7 +937,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
                     new object?[] { "Resolved", resolved },
                 };
 
-                // Only appears if a stored status is none of the three, so the counts can never silently stop adding up.
+                // Only appears if a stored status is none of the three.
                 var other = errors.Count - pending - ignored - resolved;
                 if (other > 0) rows.Add(new object?[] { "Other Status", other });
 
@@ -1000,7 +969,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
                 sheets.Add(new Sheet("Summary", new[] { "Information", "Value" }, rows));
             }
 
-            // ---- Error Details (always; one row per unique error) ----
+            // Error Details (always; one row per unique error)
             sheets.Add(new Sheet("Error Details", new[]
             {
                 "Error ID", "Status", "Error Type", "What Went Wrong", "Field", "Problematic Value", "Subdistributor",
@@ -1012,8 +981,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
                 var l = byError[e.Id].ToList();
                 var g = groupsByError[e.Id].ToList();
 
-                // Ignored and Resolved are different actions. Only a Resolved error shows resolution data; nothing is
-                // inferred for Pending or Ignored errors because no audit trail is stored for them.
+                // Ignored and Resolved are different actions.
                 var isResolved = ImportErrorPresentation.StatusKey(e.Status) == ImportErrorPresentation.Resolved;
 
                 var invoices = g.SelectMany(x => x.Pair.Invoices.Concat(x.Pair.Rows.Select(r => r.Invoice ?? string.Empty)))
@@ -1050,7 +1018,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
                 };
             }).ToList(), MaxColWidth: 50));
 
-            // ---- Import History (optional; one row per ImportErrorBatch) ----
+            // Import History (optional; one row per ImportErrorBatch)
             if (req.IncludeImportHistory)
             {
                 sheets.Add(new Sheet("Import History", new[]
@@ -1064,18 +1032,14 @@ namespace STTproject.Features.Admin.ImportErrors.Services
                 }).ToList()));
             }
 
-            // ---- Affected Rows (optional; the stored JSON becomes real columns) ----
+            // Affected Rows (optional; the stored JSON becomes real columns)
             if (req.IncludeAffectedRows)
                 sheets.Add(BuildAffectedRowsSheet(groups, errorById));
 
             return sheets;
         }
 
-        /// <summary>
-        /// One line per distinct Excel row per error per file. The original file's own headers become columns, built from whatever the
-        /// stored snapshots contain (different subdistributor templates give different columns), so nothing is hardcoded. Rows of the
-        /// same invoice that were not themselves wrong are kept but labelled "Same invoice (context)". The storage format is untouched.
-        /// </summary>
+        // One line per distinct Excel row per error per file.
         private static Sheet BuildAffectedRowsSheet(List<AffectedGroup> groups, Dictionary<int, ErrorRec> errorById)
         {
             var entries = new List<AffectedEntry>();
@@ -1123,7 +1087,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
                 }
             }
 
-            // Combined column set: source headers in the order they are first met. A file that lacks a header leaves that cell blank.
+            // Combined column set: source headers in the order they are first met.
             var headers = new List<string>(AffectedFixedHeaders);
             var columnOf = new Dictionary<string, int>(StringComparer.Ordinal);
             var shown = new HashSet<string>(StringComparer.Ordinal);
@@ -1171,9 +1135,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             return new Sheet("Affected Rows", headers.ToArray(), rows, MaxColWidth: 45);
         }
 
-        // =====================================================================================
         // Writers
-        // =====================================================================================
 
         private const int ExcelMaxRows = 1_048_576;
 
@@ -1208,7 +1170,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
                 used.Style.Alignment.WrapText = true;
                 ws.Range(1, 1, 1, cols).SetAutoFilter();
 
-                // Readable widths, capped so one long value does not make a column enormous (wrapping handles the rest).
+                // Readable widths, capped so one long value does not make a column enormous.
                 for (var c = 0; c < cols; c++)
                 {
                     var longest = s.Headers[c].Length;
@@ -1257,7 +1219,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             sb.Append("\r\n");
         }
 
-        /// <summary>Puts the report into a ZIP: one XLSX (when xlsxName is given) or one CSV per sheet.</summary>
+        // Puts the report into a ZIP: one XLSX (when xlsxName is given) or one CSV per sheet.
         private static void AddReport(ZipArchive zip, List<Sheet> sheets, ImportErrorExportFormat format, string? xlsxName, string csvFolder)
         {
             if (format == ImportErrorExportFormat.Xlsx)
@@ -1267,7 +1229,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
                     AddEntry(zip, $"{csvFolder}{s.Name.Replace(' ', '_')}.csv", BuildCsv(s));
         }
 
-        // ---- helpers ----
+        // helpers
 
         private static byte[] Zip(Action<ZipArchive> fill)
         {
@@ -1283,18 +1245,18 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             _ => Convert.ToString(v, CultureInfo.InvariantCulture) ?? string.Empty
         };
 
-        /// <summary>Stored timestamps are UTC (ImportLogService writes DateTime.UtcNow). The report shows Philippine time (UTC+8, no DST).</summary>
+        // Stored timestamps are UTC (ImportLogService writes DateTime.UtcNow).
         private static DateTime ToPh(DateTime utc) => DateTime.SpecifyKind(utc, DateTimeKind.Utc).AddHours(8);
 
         private static DateTime? ToPh(DateTime? utc) => utc.HasValue ? ToPh(utc.Value) : null;
 
         private const string TruncationNotice = " ... [cut off: longer than Excel allows in one cell]";
 
-        /// <summary>Excel cells hold at most 32,767 characters. A longer value is cut, and says so in the cell.</summary>
+        // Excel cells hold at most 32,767 characters.
         private static string Truncate(string s) =>
             s.Length <= MaxCellChars ? s : s[..(MaxCellChars - TruncationNotice.Length)] + TruncationNotice;
 
-        /// <summary>Values come from uploaded spreadsheets. Defuse anything Excel would run as a formula.</summary>
+        // Values come from uploaded spreadsheets.
         private static string Safe(string s) =>
             s.Length > 0 && "=+-@\t\r".IndexOf(s[0]) >= 0 ? "'" + s : s;
 

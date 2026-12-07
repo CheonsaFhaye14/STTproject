@@ -3,39 +3,18 @@ using STTproject.Services;
 
 namespace STTproject.Features.User.SalesInvoice.Services;
 
-/// <summary>
-/// Turns the issues found while preparing a file into the few ImportError records worth saving. Pure: no database,
-/// no clock, so it can be tested on its own.
-///
-/// One record per distinct error: the same ErrorType + field + normalized value + context. The same SKU missing on
-/// 15 rows is one record that says so, while two different SKUs stay two records because they need different fixes.
-/// An occurrence is a distinct (sheet, row), so a problem noticed by two validation layers on one row counts once.
-/// Hold notes and duplicate-invoice rejections are skipped (the first only restates another row's error, the second is expected). There is no cap on distinct errors: every distinct
-/// problem is returned so an administrator can review each one. What stays bounded is the detail kept per error
-/// (value variants, and at most ImportLogService.MaxAffectedRows row snapshots per batch), never the number of errors.
-///
-/// Two payloads per error: Data (a small summary, stored on the ImportError) and BatchData (this batch's evidence, stored on
-/// ImportErrorBatch): every affected row with ALL its original columns, taken from the sheet's RawHeaders / RawRows.
-///
-/// Whole-invoice evidence: InvoiceInconsistent and InvoiceHeaderInvalid are judged on an invoice as a whole but are reported on one
-/// row. Their evidence also lists every other row of the same invoice number (even rows that grouping put in a different group),
-/// marked IsReportedRow = false. Those context rows are evidence only: they never change Occurrences, SourceRowNumber, the
-/// error's grouping or its fingerprint, and the reported rows are always stored first.
-/// </summary>
+// Turns the issues found while preparing a file into the few ImportError records worth saving.
 public static class ImportRowErrorAggregator
 {
-    /// <summary>
-    /// Code on an issue for a duplicate invoice number. It is an expected business-rule rejection: it is shown in the
-    /// results, but an administrator has nothing to fix, so it is never logged.
-    /// </summary>
+    // Code on an issue for a duplicate invoice number.
     public const string InvoiceDuplicateCode = "InvoiceDuplicate";
 
-    /// <summary>Errors that are judged on a whole invoice. Their evidence also lists the invoice's other rows (see class summary).</summary>
+    // Errors that are judged on a whole invoice.
     private static readonly HashSet<string> WholeInvoiceCodes = new(StringComparer.Ordinal)
     {
         ImportErrorTypes.InvoiceInconsistent,
         ImportErrorTypes.InvoiceHeaderInvalid,
-        // Not judged on the whole invoice, but its evidence lists the invoice's other rows (with their real salesman) for comparison.
+        // Not judged on the whole invoice.
         ImportErrorTypes.SalesmanMissing
     };
 
@@ -43,11 +22,11 @@ public static class ImportRowErrorAggregator
     public const int MaxVariants = 5;
 
     private const int MaxValueLength = 300;
-    private const int MaxCellLength = 2000;   // one spreadsheet cell; keeps a stray giant cell from bloating the evidence
+    private const int MaxCellLength = 2000;  // one spreadsheet cell; keeps a stray giant cell from bloating the evidence
 
     private readonly record struct GroupKey(string Code, string Field, string Value, string Context);
 
-    /// <summary>One affected Excel row: where it is, what was wrong, and the whole row as it was in the file.</summary>
+    // One affected Excel row: where it is, what was wrong, and the whole row as it was in the file.
     internal sealed record AffectedRow(
         string? SheetName,
         int SheetIndex,
@@ -56,9 +35,9 @@ public static class ImportRowErrorAggregator
         string? ProblemField,
         string? ProblemValue,
         Dictionary<string, string>? RowData,
-        // True for a row the importer actually reported; false for a row listed only because it belongs to the same invoice.
+        // True for a row the importer actually reported.
         bool IsReportedRow = true,
-        // Structured facts for the details page (customer code/name, item code/name, uploaded unit). Evidence only.
+        // Structured facts for the details page (customer code/name, item code/name, uploaded unit).
         IReadOnlyDictionary<string, string?>? Details = null);
 
     private sealed class Group
@@ -83,10 +62,7 @@ public static class ImportRowErrorAggregator
     public static List<ImportErrorEntry> Aggregate(ImportSalesInvoiceResult result, int subDistributorId)
         => Aggregate(result, result.Issues, subDistributorId);
 
-    /// <summary>
-    /// Aggregates exactly the given issues. <paramref name="result"/> is only used to look up sheet names. Used at commit time,
-    /// where only that commit's own failures may be logged: result.Issues still holds the preparation errors already saved.
-    /// </summary>
+    // Aggregates exactly the given issues.
     public static List<ImportErrorEntry> Aggregate(
         ImportSalesInvoiceResult result, IEnumerable<ImportSalesInvoiceIssue> issues, int subDistributorId)
     {
@@ -139,10 +115,10 @@ public static class ImportRowErrorAggregator
                     InvoiceCode = issue.InvoiceNumber
                 });
 
-            // The complete evidence: this row with every original column. A row seen twice for the same error was skipped above.
+            // The complete evidence: this row with every original column.
             if (issue.RowNumber > 0)
             {
-                // Recorded before the capacity check, so a reported row that does not fit is still never re-added as a context row.
+                // Recorded before the capacity check.
                 group.AffectedKeys.Add((issue.SheetIndex, issue.RowNumber));
 
                 if (group.AffectedRows.Count < ImportLogService.MaxAffectedRows)
@@ -165,8 +141,7 @@ public static class ImportRowErrorAggregator
                 wholeInvoice.Add((group, issue));
         }
 
-        // Context rows are added only after every reported row of every error is stored, so they can never take the room a reported
-        // row needs. They are not occurrences: group.Rows (and so Occurrences and SourceRowNumber) is not touched.
+        // Context rows are added only after every reported row of every error is stored.
         if (wholeInvoice.Count > 0)
         {
             var rowsByInvoice = IndexRowsByInvoice(result);
@@ -192,10 +167,10 @@ public static class ImportRowErrorAggregator
                     g.SuggestionCount,
                     SampleRows = g.Samples
                 },
-                // What identifies this error across batches (see ImportErrorFingerprint) and how many rows it covers in this one.
+                // What identifies this error across batches.
                 new ErrorIdentity(g.Value, g.Context),
                 g.Rows.Count,
-                // This batch's evidence for ImportErrorBatch.DataJson: every affected row with all its original columns.
+                // This batch's evidence for ImportErrorBatch.DataJson.
                 BatchData: new
                 {
                     Occurrences = g.Rows.Count,
@@ -208,12 +183,7 @@ public static class ImportRowErrorAggregator
             .ToList();
     }
 
-    /// <summary>
-    /// Every row of the file by its normalized invoice number, from the union of the parsed rows, the rows that had errors and the
-    /// raw rows (which also holds rows that were skipped before parsing finished, such as zero-quantity rows). Parsed and errored
-    /// rows carry the invoice code after the template's rules; raw rows carry the cell text, so a rule that rewrites the invoice
-    /// code can keep a raw-only row from matching.
-    /// </summary>
+    // Every row of the file, grouped by normalized invoice number.
     private static Dictionary<string, HashSet<(int Sheet, int Row)>> IndexRowsByInvoice(ImportSalesInvoiceResult result)
     {
         var byInvoice = new Dictionary<string, HashSet<(int Sheet, int Row)>>(StringComparer.Ordinal);
@@ -240,7 +210,7 @@ public static class ImportRowErrorAggregator
         return byInvoice;
     }
 
-    /// <summary>Adds every other row of the reported invoice to the group's evidence as a context row (IsReportedRow = false).</summary>
+    // Adds every other row of the reported invoice to the group's evidence as a context row.
     private static void AddInvoiceContextRows(
         ImportSalesInvoiceResult result,
         Group group,
@@ -267,8 +237,7 @@ public static class ImportRowErrorAggregator
                 sheetIndex,
                 rowNumber,
                 issue.InvoiceNumber,
-                // The row's real value of the problem field (empty when it is blank), so the page can show it next to the error's own rows.
-                // Null when the error has no single field, or the importer did not keep the row's values.
+                // The row's real value of the problem field.
                 contextField,
                 contextField is null ? null : ContextFieldValue(result, sheetIndex, rowNumber, contextField),
                 SnapshotRow(result, sheetIndex, rowNumber),
@@ -279,11 +248,7 @@ public static class ImportRowErrorAggregator
 
     private static readonly string[] QuantityFields = { "Quantity", "CaseQuantity", "DozenQuantity", "PieceQuantity", "InBoxQuantity" };
 
-    /// <summary>
-    /// A few of the row's own values, by the importer's template field (not the file's header text), so the details page can show
-    /// a compact line for every affected row: customer, item code, item, quantity, amount and salesman ("" when blank). Evidence only.
-    /// Keys start with "Row" so they never clash with an error's own details. Null when the importer did not keep the row's values.
-    /// </summary>
+    // A few of the row's own values, by the importer's template field.
     private static Dictionary<string, string?>? RowFacts(ImportSalesInvoiceResult result, int sheetIndex, int rowNumber)
     {
         if (!result.RawValuesByRow.TryGetValue(new(sheetIndex, rowNumber), out var values)) return null;
@@ -318,7 +283,7 @@ public static class ImportRowErrorAggregator
         return merged;
     }
 
-    // The importer's own value for one template field of one row ("" when the cell is blank), or null when it was not kept.
+    // The importer's own value for one template field of one row.
     private static string? ContextFieldValue(ImportSalesInvoiceResult result, int sheetIndex, int rowNumber, string field)
     {
         if (!result.RawValuesByRow.TryGetValue(new(sheetIndex, rowNumber), out var values)) return null;
@@ -328,14 +293,10 @@ public static class ImportRowErrorAggregator
         return null;
     }
 
-    /// <summary>Trim, collapse inner whitespace, upper-case: how values are compared. The original is kept in the data.</summary>
+    // Trim, collapse inner whitespace, upper-case: how values are compared.
     internal static string Normalize(string? text) => ImportErrorFingerprint.Normalize(text);
 
-    /// <summary>
-    /// The row exactly as it was in the file: header text to cell text, in column order. Columns with no header and no value are
-    /// left out; a headerless column with a value is named "Column C"; repeated headers get " (2)", " (3)".
-    /// Null when the sheet or row was not captured.
-    /// </summary>
+    // The row exactly as it was in the file: header text to cell text, in column order.
     private static Dictionary<string, string>? SnapshotRow(ImportSalesInvoiceResult result, int sheetIndex, int rowNumber)
     {
         if (!result.Sheets.TryGetValue(sheetIndex, out var sheet)) return null;

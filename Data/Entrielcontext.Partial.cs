@@ -10,15 +10,13 @@ public partial class EntrielContext
             .Property(e => e.Version)
             .IsConcurrencyToken();
 
-        // ---- Import file / evidence deduplication (model only; the database objects already exist) ----
+        // Import file / evidence deduplication (model only; the database objects already exist)
 
         // Ids for the dedup tables come from SQL sequences, like ImportBatchIdSequence and ImportErrorIdSequence.
         modelBuilder.HasSequence<int>("ImportFileIdSequence");
         modelBuilder.HasSequence<int>("ImportErrorEvidenceIdSequence");
 
-        // Shared files and evidence are referenced by many rows and must never disappear with their parent, so EF is told to
-        // Restrict (the scaffold's default for these links is ClientSetNull). The database foreign keys are NO ACTION, which
-        // already refuses such a delete.
+        // Shared files and evidence are referenced by many rows and must never disappear with their parent.
         modelBuilder.Entity<ImportBatch>()
             .HasOne(b => b.ImportFile)
             .WithMany(f => f.ImportBatches)
@@ -37,8 +35,7 @@ public partial class EntrielContext
             .HasForeignKey(e => e.ImportErrorId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        // ---- Performance indexes (model only; this does NOT create them). IX_SalesInvoiceItem_SalesInvoiceId
-        //      was created by hand on the production database (FALCON). ----
+        // Performance indexes (model only; this does NOT create them).
         modelBuilder.Entity<SalesInvoiceItem>()
             .HasIndex(e => e.SalesInvoiceId, "IX_SalesInvoiceItem_SalesInvoiceId")
             .IncludeProperties(e => e.Amount);

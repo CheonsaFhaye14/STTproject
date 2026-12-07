@@ -3,14 +3,10 @@ using STTproject.Models;
 
 namespace STTproject.Features.User.MapItem.Validators;
 
-/// <summary>
-/// Checks for the Add UOM window. Conversions are decimals relative to the company stock UOM (stock UOM = 1).
-/// Prices are no longer entered, so there are no price rules.
-/// </summary>
+// Checks for the Add UOM window.
 public static class AddUomValidator
 {
-    /// <param name="conversion">The conversion worked out from the input, in stock units (null when blank or invalid).</param>
-    /// <param name="conversionRequired">True when the company item has a stock UOM (priced item).</param>
+    // The conversion worked out from the input, in stock units (null when blank or invalid).
     public static Dictionary<string, string> ValidateUomEntry(
         string uomName,
         string conversionInput,

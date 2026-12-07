@@ -171,8 +171,7 @@ public static class ImportTemplateValidator
                            "Add this header as an alias of that column instead.");
             }
 
-            // Many headers (primary + aliases) may feed one field, but one header feeds only one field, and
-            // each header text appears once on the sheet. Checked together, normalized the way the file is matched.
+            // Many headers (primary + aliases) may feed one field.
             foreach (var text in TemplateSheetResolver.HeaderTexts(c))
             {
                 var norm = TemplateSheetResolver.Norm(text);

@@ -6,17 +6,10 @@ using Xunit;
 
 namespace STTproject.Tests.ImportTemplate;
 
-// Regression tests for field-level column resolution (Step 2) and Headers matching / thresholds (Step 3).
-// They run TemplateSheetResolver.Resolve against real ClosedXML workbooks, which is the same call the
-// Sales Invoice importer makes, so they cover the ClosedXML behaviour as well as the logic.
-//
-// Not covered here: ImportSalesInvoiceService.PrepareFromExcelAsync itself, because it needs a database.
-// The importer treats any error reported by Resolve as "file could not be processed" and stops before reading
-// a single row, so "Resolve reported an error" is the behaviour that matters for it. Written for xUnit;
-// swap the attributes if the test project uses NUnit or MSTest.
+// Regression tests for field-level column resolution.
 public class TemplateSheetResolverTests
 {
-    // ── helpers ──────────────────────────────────────────────────────────
+    // helpers
 
     private static ImportTemplateColumnEditDto Col(
         string field, string header, bool required = true,
@@ -70,7 +63,7 @@ public class TemplateSheetResolverTests
     private static string[][] File(params string[][] rows) => rows;
     private static string[] Row(params string[] cells) => cells;
 
-    // ── Step 2: field-level resolution ───────────────────────────────────
+    // Step 2: field-level resolution
 
     [Fact]
     public void One_alias_found_resolves_the_field()
@@ -122,7 +115,7 @@ public class TemplateSheetResolverTests
     [Fact]
     public void Missing_required_field_is_named_by_its_display_name_not_by_its_aliases()
     {
-        // Aliases deliberately differ from the field's display name ("Invoice No."), so the two can't be confused.
+        // Aliases deliberately differ from the field's display name.
         var cols = new List<ImportTemplateColumnEditDto>
         {
             Col("InvoiceCode", "Bill Ref"), Col("InvoiceCode", "Doc Ref"),
@@ -183,7 +176,7 @@ public class TemplateSheetResolverTests
         Assert.Equal(ColumnRuleTypes.Direct, plainSheet!.Columns["InvoiceCode"].RuleType);
     }
 
-    // ── Step 3: header-row threshold ─────────────────────────────────────
+    // Step 3: header-row threshold
 
     [Fact]
     public void Header_row_is_found_below_title_rows()
@@ -217,7 +210,7 @@ public class TemplateSheetResolverTests
         Assert.Contains(errors, e => e.Contains("Couldn't find the header row"));
     }
 
-    // ── Step 3: Headers match mode ───────────────────────────────────────
+    // Step 3: Headers match mode
 
     [Fact]
     public void Headers_mode_finds_the_sheet_by_its_headers_not_its_name()

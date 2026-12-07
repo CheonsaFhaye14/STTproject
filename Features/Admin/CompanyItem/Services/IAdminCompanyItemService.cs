@@ -23,7 +23,7 @@ namespace STTproject.Features.Admin.CompanyItem.Services
         Task<CompanyItemListDto?> GetByItemCodeAsync(string itemCode, CancellationToken cancellationToken = default);
         Task<IEnumerable<CompanyItemPriceHistoryDto>> GetPriceHistoryByCompanyItemIdAsync(int companyItemId);
         Task<int> CountMappedSubdItemsAsync(int companyItemId);
-        /// <summary>How many sub-distributor items are mapped to the company item, and across how many sub-distributors.</summary>
+        // How many sub-distributor items are mapped to the company item, and across how many sub-distributors.
         Task<(int SubdItems, int SubDistributors)> GetMappingSummaryAsync(int companyItemId);
         Task<bool> UpdateStockPricesAsync(
             int companyItemId, decimal? stock, decimal? regional, decimal? national,

@@ -1,6 +1,4 @@
-﻿/* =========================
-   WHOLE PAGE
-========================= */
+﻿/* WHOLE PAGE */
 .login-page {
     width: 100%;
     height: 75vh;
@@ -17,9 +15,7 @@
     font-family: 'Segoe UI', sans-serif;
 }
 
-/* =========================
-   BACKGROUND VIDEO
-========================= */
+/* BACKGROUND VIDEO */
 .login-bg-video {
     position: absolute;
     inset: 0;
@@ -43,9 +39,7 @@
 }
 
 
-/* =========================
-   TOP BAR
-========================= */
+/* TOP BAR */
 .top-bar {
     position: relative;
     z-index: 2;
@@ -60,9 +54,7 @@
     box-shadow: none;
 }
 
-/* =========================
-   CENTER WRAPPER
-========================= */
+/* CENTER WRAPPER */
 .login-wrapper {
     flex: 1;
     display: flex;
@@ -75,11 +67,7 @@
     overflow-y: auto;
 }
 
-/* =========================
-   LOGIN CONTAINER
-   Fluid sizing: scales with viewport width/height instead of
-   jumping between fixed breakpoints. clamp(min, preferred, max)
-========================= */
+/* LOGIN CONTAINER Fluid sizing. */
 .login-container {
     width: clamp(280px, 90vw, 400px);
     max-width: 95vw;
@@ -107,9 +95,7 @@
         opacity: 0.85;
     }
 
-/* =========================
-   CARD HEADER
-========================= */
+/* CARD HEADER */
 .card-header {
     margin-bottom: clamp(14px, 3.5vw, 22px);
 }
@@ -173,18 +159,14 @@
     }
 
 
-/* =========================
-   INPUT GROUP
-========================= */
+/* INPUT GROUP */
 .input-group {
     margin-bottom: clamp(16px, 4vw, 25px);
     margin-top: 10px;
     text-align: left;
 }
 
-    /* =========================
-   LABELS
-========================= */
+    /* LABELS */
     .input-group label {
         display: block;
         margin-bottom: 10px;
@@ -195,9 +177,7 @@
         text-transform: uppercase;
     }
 
-/* =========================
-   INPUT WRAPPERS
-========================= */
+/* INPUT WRAPPERS */
 .input-wrapper,
 .password-wrapper {
     width: 100%;
@@ -217,9 +197,7 @@
     pointer-events: none;
 }
 
-/* =========================
-   INPUTS
-========================= */
+/* INPUTS */
 .input-group input,
 .password-input {
     width: 100%;
@@ -271,9 +249,7 @@
 
 
 
-/* =========================
-   ERROR
-========================= */
+/* ERROR */
 .login-error {
     color: #E0836B;
     margin-bottom: 2px;
@@ -281,9 +257,7 @@
     text-align: center;
 }
 
-/* =========================
-   ROLE OPTIONS
-========================= */
+/* ROLE OPTIONS */
 .role-options {
     display: flex;
     justify-content: center;
@@ -329,9 +303,7 @@
         height: 0;
     }
 
-/* =========================
-   REMEMBER ME
-========================= */
+/* REMEMBER ME */
 .remember {
     margin: clamp(14px, 4vw, 20px) 0;
     text-align: center;
@@ -354,9 +326,7 @@
         cursor: pointer;
     }
 
-/* =========================
-   LOGIN BUTTON
-========================= */
+/* LOGIN BUTTON */
 .login-btn {
     width: 100%;
     padding: clamp(9px, 2.2vw, 10px);
@@ -392,9 +362,7 @@
             margin-right: 8px;
         }
 
-/* =========================
-   LINKS
-========================= */
+/* LINKS */
 .links {
     margin-top: clamp(14px, 3.5vw, 20px);
     display: flex;
@@ -413,9 +381,7 @@
             color: #D9BE8F;
         }
 
-/* =========================
-   SUCCESS TOAST
-========================= */
+/* SUCCESS TOAST */
 .login-toast {
     position: fixed;
     top: 28px;
@@ -445,15 +411,9 @@
         font-size: 16px;
     }
 
-/* NOTE: @keyframes toast-in / toast-out must live in your GLOBAL stylesheet
-   (e.g. wwwroot/css/app.css or site.css) — Blazor CSS isolation strips
-   @keyframes out of scoped .razor.css files. See the snippet below. */
+/* NOTE: @keyframes toast-in / toast-out must live in your GLOBAL stylesheet. */
 
-/* =========================
-   RESPONSIVE — layout changes that clamp() can't do
-   (fluid sizing above already scales the card continuously;
-   these two rules only handle structural changes)
-========================= */
+/* RESPONSIVE — layout changes that clamp() can't do these two rules only handle structural changes) */
 
 /* Stack role options vertically once the card gets narrow */
 @media (max-width: 420px) {
@@ -463,8 +423,7 @@
     }
 }
 
-/* On short viewports (landscape phones, small laptop windows),
-   tighten vertical spacing so the card doesn't get clipped */
+/* Short screens: tighter spacing so the card isn't cut off */
 @media (max-height: 600px) {
     .login-container {
         margin-top: clamp(10px, 2.5vh, 20px);

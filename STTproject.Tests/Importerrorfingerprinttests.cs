@@ -15,7 +15,7 @@ public class ImportErrorFingerprintTests
         string? field = "SkuCode", string? value = "ABC123", string? context = null) =>
         ImportErrorFingerprint.Compute(importType, subd, errorType, field, new ErrorIdentity(value, context));
 
-    // ---- shape and stability ----
+    // shape and stability
 
     [Fact]
     public void Is_a_64_character_upper_case_hex_string()
@@ -46,7 +46,7 @@ public class ImportErrorFingerprintTests
         Assert.Equal(Fp(context: null), Fp(context: ""));
     }
 
-    // ---- what must keep errors apart ----
+    // what must keep errors apart
 
     [Fact]
     public void Every_part_of_the_identity_matters()
@@ -82,7 +82,7 @@ public class ImportErrorFingerprintTests
         Assert.Equal(Fp(value: shared + "1"), Fp(value: shared + "2"));   // documented: only the first 200 characters count
     }
 
-    // ---- the aggregator feeds the fingerprint ----
+    // the aggregator feeds the fingerprint
 
     private static ImportSalesInvoiceIssue Issue(int row, string invoice, string? code, string? field, string? value, string message = "msg") =>
         new(RowNumber: row, InvoiceNumber: invoice, Header: message, Body: string.Empty, Footer: string.Empty,

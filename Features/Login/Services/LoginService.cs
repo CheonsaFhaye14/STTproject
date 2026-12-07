@@ -8,7 +8,7 @@ namespace STTproject.Features.Login.Services
     {
         Task<(bool Success, Data.User? User, string? ErrorCode)> AuthenticateAsync(string username, string password);
 
-        /// <summary>Returns the user if they still exist and are active; otherwise null.</summary>
+        // Returns the user if they still exist and are active; otherwise null.
         Task<Data.User?> GetActiveUserAsync(int userId);
     }
 
@@ -32,8 +32,7 @@ namespace STTproject.Features.Login.Services
             {
                 await using var context = await _contextFactory.CreateDbContextAsync();
 
-                // NOTE: passwords are still compared as plain text. Switch to hashed
-                // passwords (e.g. PasswordHasher<User>) when the Users table is migrated.
+                // NOTE: passwords are still compared as plain text.
                 var user = await context.Users
                     .AsNoTracking()
                     .FirstOrDefaultAsync(u => u.IsActive && u.Username == username && u.Password == password);

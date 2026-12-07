@@ -93,11 +93,11 @@ public sealed class ImportSalesInvoiceService
 		ImportTemplateEditDto? template,
 		int maxRows,
 		CancellationToken cancellationToken = default,
-		string? fileName = null)   // null = not a real import (the Template Tester's preview): nothing is logged
+		string? fileName = null)  // null = not a real import (the Template Tester's preview): nothing is logged
 	{
 		var result = new ImportSalesInvoiceResult();
 
-		// Basic validations before processing. These reject the request without creating an import batch.
+		// Basic validations before processing.
 		if (subDistributorId <= 0)
 		{
 			result.AddError(0, string.Empty, "A valid subdistributor is required before importing sales invoices.");
@@ -121,9 +121,7 @@ public sealed class ImportSalesInvoiceService
 			return result;
 		}
 
-		// One Check File = one batch. Created before the template and workbook steps so their failures can be logged against it.
-		// Only real imports have a file name; the Template Tester's preview passes none and so never creates a batch.
-		// A null batchId (preview, or logging unavailable) means no further logging; the import carries on regardless.
+		// One Check File = one batch.
 		var batchId = fileName is null
 			? null
 			: await _importLog.CreateBatchAsync("SalesInvoice", fileName, subDistributorId, null, currentUserId, cancellationToken);
@@ -137,9 +135,7 @@ public sealed class ImportSalesInvoiceService
 			return result;
 		}
 
-		// Keep the original upload under its batch id, before anything else can fail, so even an unreadable or rejected file can be inspected later.
-		// Identical content is stored once and shared by every batch that uploads it (ImportBatch.ImportFileId). If that cannot be done
-		// for any reason, the file is saved the old way under its own batch folder, so an upload is never lost because of deduplication.
+		// Keep the original upload under its batch id, before anything else can fail.
 		if (batchId is int storedBatchId)
 		{
 			var attached = _importFileService is null
@@ -156,7 +152,7 @@ public sealed class ImportSalesInvoiceService
 		}
 		catch (TemplateSelectionRequiredException ex)
 		{
-			// More than one template could apply and nothing has chosen one. Never guess: stop with a clear message.
+			// More than one template could apply and nothing has chosen one.
 			await FailPreparationAsync(batchId, ImportErrorTypes.TemplateSelectionRequired, ex.Message,
 				new { ex.ImportType, SubDistributorId = subDistributorId, ex.CandidateNames }, cancellationToken);
 			result.AddError(0, string.Empty, ex.Message);
@@ -195,7 +191,7 @@ public sealed class ImportSalesInvoiceService
 				.ToList();
 		}
 
-		// Stop here when the workbook can't be read: a missing sheet or column would otherwise cause a flood of row errors.
+		// Stop here when the workbook can't be read.
 		if (plan.Rows is null)
 		{
 			foreach (var error in plan.Errors)
@@ -211,7 +207,6 @@ public sealed class ImportSalesInvoiceService
 		}
 
 		// Load necessary reference data for lookups and validations.
-		// A customer is one row per (Subd, Customer Code); how the subdistributor identifies it lives in SubdCustomers.
 		var customers = await context.Customers
 			.AsNoTracking()
 			.Include(customer => customer.SubdCustomers)
@@ -228,8 +223,7 @@ public sealed class ImportSalesInvoiceService
 						  where i.SubDistributorId == subDistributorId && i.IsActive
 						  select u).ToListAsync(cancellationToken);
 
-		// Which spellings mean the same unit: this subdistributor's own synonym groups first, then the global ones.
-		// If they can't be read, stop: carrying on without them would turn every "CS" into a false "UOM not found".
+		// Which spellings mean the same unit.
 		UomSynonymMap uomSynonyms;
 		try
 		{
@@ -253,8 +247,7 @@ public sealed class ImportSalesInvoiceService
 		var customerById = customers.ToDictionary(customer => customer.CustomerId);
 		var itemsUomById = uoms.ToDictionary(uom => uom.ItemsUomId);
 
-		// Pre-scan every sheet once to know which conversions each item actually uses,
-		// so the fallback in ReadRows can restrict itself to a confirmed match instead of a guess.
+		// Pre-scan every sheet once to know which conversions each item actually uses.
 		var knownConversionsBySubdItem = BuildKnownConversionsBySubdItem(
 			plan.Rows, subdItemsBySkuGroup, subdItems, uomLookup, uomSynonyms);
 
@@ -284,7 +277,7 @@ public sealed class ImportSalesInvoiceService
 			}
 			else
 			{
-				// Every row had an error. The file was read fine, so the batch is Prepared (then Cancelled when closed), not Failed.
+				// Every row had an error.
 				await RecordPreparedAsync(batchId, result, subDistributorId, cancellationToken);
 			}
 			return result;
@@ -579,8 +572,7 @@ public sealed class ImportSalesInvoiceService
 					result.PreparedInvoices.Add(preparedInvoice);
 					continue;
 				}
-				// ── Company price on the invoice date (same rule as the save) ─────────
-				// Lines whose item or UOM still needs a decision are left to the save, which prices whatever was picked.
+				// Company price on the invoice date.
 				var invoicePrices = await _salesInvoiceService.GetUomPricesAsync(
 					subDistributorId, firstRow.InvoiceDate, items.Select(e => e.Item.SubdItemId).Distinct(), cancellationToken);
 				var reportedPriceIssues = new HashSet<int>();
@@ -593,8 +585,7 @@ public sealed class ImportSalesInvoiceService
 					{
 						line.Amount = linePrice.AmountFor(line.Quantity, false);   // credit sign is applied when lines are aggregated
 
-						// The invoice is older than the item's first company price, so that first price was used. Not an error,
-						// but worth a note: once per SKU and UOM on this invoice.
+						// The invoice is older than the item's first company price, so that first price was used.
 						if (linePrice.IsFallbackPrice && reportedPriceIssues.Add(line.ItemsUomId))
 						{
 							var since = linePrice.PriceEffectiveDate is { } d ? d.ToString("MMM d, yyyy", CultureInfo.InvariantCulture) : "a later date";
@@ -633,9 +624,7 @@ public sealed class ImportSalesInvoiceService
 
 				if (validationErrors.Count > 0)
 				{
-					// A blank salesman is reported on every affected row as SalesmanMissing, so the header check's own "Sales man name is
-					// required." is not shown or logged again. Every other header error is unchanged: with no salesman problem, loggedErrors
-					// is validationErrors, so the shown message, the logged code and the logged value are exactly what they were.
+					// A blank salesman is reported on every affected row as SalesmanMissing.
 					var loggedErrors = validationErrors
 						.Where(e => e.Key != SalesInvoiceValidation.Header.SalesManName.Key)
 						.ToDictionary(e => e.Key, e => e.Value);
@@ -651,9 +640,7 @@ public sealed class ImportSalesInvoiceService
 					}
 					if (validationErrors.ContainsKey(SalesInvoiceValidation.Header.SalesManName.Key))
 					{
-						// The invoice must stay blocked (an invoice with any issue is not ready to commit). This is the same issue the row-level
-						// check raised for this row (same row, column and message), so the results page lists it once. It is not logged here:
-						// the row-level one already is.
+						// The invoice must stay blocked (an invoice with any issue is not ready to commit).
 						preparedInvoice.Issues.Add(new ImportSalesInvoiceIssue(
 							firstRow.RowNumber,
 							invoiceNumber,
@@ -667,7 +654,7 @@ public sealed class ImportSalesInvoiceService
 					if (loggedErrors.Count > 0)
 					{
 						var loggedMsg = string.Join(" ", loggedErrors.Values);
-						// A duplicate invoice number on its own is the rule working as intended: shown in the results, never logged.
+						// A duplicate invoice number on its own is the rule working as intended.
 						var onlyDuplicate = loggedErrors.Count == 1
 							&& loggedErrors.TryGetValue(SalesInvoiceValidation.Header.InvoiceNumber.Key, out var existsMessage)
 							&& existsMessage == SalesInvoiceValidation.InvoiceNumberExistsMessage;
@@ -703,12 +690,7 @@ public sealed class ImportSalesInvoiceService
 		return result;
 	}
 
-	/// <summary>
-	/// Call after each commit, with the result CommitPreparedInvoicesAsync returned. Moves the batch created at Check File to
-	/// Committed (every invoice saved, no sheet skipped) or PartiallyCommitted (some saved). When nothing is saved and this commit
-	/// tried invoices that all failed, the batch becomes Failed. A later commit that does save invoices moves it on from Failed.
-	/// Nothing attempted leaves it as it was. Never creates a batch.
-	/// </summary>
+	// Call after each commit, with the result CommitPreparedInvoicesAsync returned.
 	public async Task RecordCommitOutcomeAsync(ImportSalesInvoiceResult? importResult, ImportSalesInvoiceResult? commitResult = null, CancellationToken cancellationToken = default)
 	{
 		if (importResult?.ImportBatchId is not int batchId) return;
@@ -730,19 +712,14 @@ public sealed class ImportSalesInvoiceService
 			cancellationToken: cancellationToken);
 	}
 
-	/// <summary>Call when the user closes the results screen. A batch that was never committed becomes Cancelled; any other status is left alone.</summary>
+	// Call when the user closes the results screen.
 	public Task RecordResultsClosedAsync(ImportSalesInvoiceResult? importResult, CancellationToken cancellationToken = default)
 		=> importResult?.ImportBatchId is int batchId
 			? _importLog.CompleteBatchAsync(batchId, ImportBatchStatus.Cancelled,
 				onlyIfCurrentStatus: new[] { ImportBatchStatus.Prepared }, cancellationToken: cancellationToken)
 			: Task.CompletedTask;
 
-	/// <summary>
-	/// Call after each commit, with the result CommitPreparedInvoicesAsync returned. Saves that commit's own failures (duplicate invoice,
-	/// save failed, unexpected exception) against the batch created at Check File. Only <paramref name="commitResult"/> is logged, never
-	/// importResult.Issues, which still holds the preparation errors already saved at Check File, so nothing is logged twice.
-	/// Best-effort: a logging problem is written to ILogger and never reaches the import.
-	/// </summary>
+	// Call after each commit, with the result CommitPreparedInvoicesAsync returned.
 	public async Task RecordCommitErrorsAsync(ImportSalesInvoiceResult? importResult, ImportSalesInvoiceResult? commitResult, CancellationToken cancellationToken = default)
 	{
 		if (importResult?.ImportBatchId is not int batchId || commitResult is null || commitResult.Issues.Count == 0) return;
@@ -759,7 +736,6 @@ public sealed class ImportSalesInvoiceService
 		}
 	}
 
-	// Opens the workbook. Only exceptions that mean "this isn't a readable Excel file" are handled here;
 	// anything else (a bug, a database problem) keeps propagating so it is never mislabelled as FileUnreadable.
 	private async Task<XLWorkbook?> TryOpenWorkbookAsync(
 		Stream excelStream,
@@ -811,13 +787,10 @@ public sealed class ImportSalesInvoiceService
 			new { FileName = fileName, DiagnosticCode = diagnosticCode, DiagnosticMessage = diagnosticMessage },
 			cancellationToken);
 
-	/// <summary>One blocking reason a file couldn't be prepared. Keep <c>Data</c> small and free of stack traces.</summary>
+	// One blocking reason a file couldn't be prepared.
 	private sealed record PreparationError(string Type, string Message, string? Field = null, object? Data = null);
 
-	/// <summary>
-	/// Logs every reason against the batch, then closes it as Failed, once. Does nothing without a batch
-	/// (the Template Tester's preview, or logging unavailable). Only a batch still Prepared is changed.
-	/// </summary>
+	// Logs every reason against the batch, then closes it as Failed, once.
 	private async Task FailPreparationAsync(int? batchId, IEnumerable<PreparationError> errors, CancellationToken cancellationToken)
 	{
 		if (batchId is not int id) return;
@@ -832,10 +805,7 @@ public sealed class ImportSalesInvoiceService
 	private Task FailPreparationAsync(int? batchId, string errorType, string message, object? data, CancellationToken cancellationToken)
 		=> FailPreparationAsync(batchId, new[] { new PreparationError(errorType, message, Data: data) }, cancellationToken);
 
-	/// <summary>
-	/// The file was read and prepared: save its row-level errors, record how many rows were read, and leave the batch
-	/// Prepared until it is committed, closed or fails. Row errors never fail a batch, even when nothing is committable.
-	/// </summary>
+	// The file was read and prepared.
 	private async Task RecordPreparedAsync(int? batchId, ImportSalesInvoiceResult result, int subDistributorId, CancellationToken cancellationToken)
 	{
 		if (batchId is not int id) return;
@@ -922,7 +892,7 @@ public sealed class ImportSalesInvoiceService
 		return $"On hold: {rows} {what}. Fix {(plural ? "those rows" : "that row")} and this invoice will import.";
 	}
 
-	/// <summary>The sheet all the rows are on, or null when they span several sheets (never the lowest of them).</summary>
+	// The sheet all the rows are on, or null when they span several sheets (never the lowest of them).
 	private static int? SingleSheetOrNull(IEnumerable<SourceRowKey> rows)
 	{
 		var sheets = rows.Select(r => r.SheetIndex).Distinct().Take(2).ToList();
@@ -1001,7 +971,7 @@ public sealed class ImportSalesInvoiceService
 		void FailInvoice(PreparedInvoice p, string msg, string code, string value)
 		{
 			var firstItem = p.Items.FirstOrDefault();
-			// A source row, or the file as a whole when the item has none. LineItemId is not a row number.
+			// A source row, or the file as a whole when the item has none.
 			var source = firstItem?.SourceRows.FirstOrDefault() ?? default;
 			p.Issues.Add(new ImportSalesInvoiceIssue(source.RowNumber, p.InvoiceNumber, msg, string.Empty, string.Empty, SheetIndex: source.SheetIndex));
 			result.AddError(source, p.InvoiceNumber, msg, code: code, value: value);
@@ -1093,7 +1063,7 @@ public sealed class ImportSalesInvoiceService
 			var sheetResult = result.GetOrAddSheet(sheetIndex, logicalRow.Sheet.Inspection.Name);
 			var sheetLastColumn = logicalRow.Sheet.Inspection.LastCol;
 
-			// Optional columns. Text columns are read through ReadValue, which returns "" when a column isn't mapped.
+			// Optional columns.
 			var hasCustomerTypeColumn = logicalRow.Has("CustomerType");
 			var hasAddressLineColumn = logicalRow.Has("AddressLine");
 			var hasCityMunicipalityColumn = logicalRow.Has("CityMunicipality");
@@ -1113,7 +1083,7 @@ public sealed class ImportSalesInvoiceService
 			// If the admin picked a text format for the invoice date, use exactly that.
 			var invoiceDateFormat = logicalRow.Rule("InvoiceDate")?.OptionsJson;
 
-			// ── Read raw cell values (with the template's "how to read it" rule applied) ──
+			// Read raw cell values (with the template's "how to read it" rule applied)
 			var invoiceCode = ReadValue(logicalRow, "InvoiceCode");
 			var customerCode = ReadValue(logicalRow, "CustomerCode");
 			var customerName = ReadValue(logicalRow, "CustomerName");
@@ -1131,7 +1101,7 @@ public sealed class ImportSalesInvoiceService
 			var isFreeItem = string.Equals(freeItemsRaw, "Yes", StringComparison.OrdinalIgnoreCase)
 			  || InvoiceDataValidator.IsFreeItemValue(freeItemsRaw);
 
-			// ── Skip completely empty rows ───────────────────────────────────────
+			// Skip completely empty rows
 			if (string.IsNullOrWhiteSpace(invoiceCode) &&
 				string.IsNullOrWhiteSpace(customerCode) &&
 				string.IsNullOrWhiteSpace(customerName) &&
@@ -1152,10 +1122,7 @@ public sealed class ImportSalesInvoiceService
 
 			result.TotalRowsProcessed++;
 
-			// Every row with a blank salesman is reported on its own, whatever else is wrong with it. The invoice-level header check only
-			// sees the first row of each invoice group, so it can never find the others. This is raised BEFORE issueStart is taken, so it
-			// is not counted as one of the row's own issues: the row still parses, groups and blocks other rows exactly as before.
-			// The error identity is the same for every row (no value, no context), so they all aggregate into one master error.
+			// Every row with a blank salesman is reported on its own, whatever else is wrong with it.
 			if (!string.IsNullOrWhiteSpace(invoiceCode) && string.IsNullOrWhiteSpace(salesManName))
 			{
 				result.AddError(new SourceRowKey(sheetIndex, rowNumber), invoiceCode.Trim(), SalesmanMissingMessage,
@@ -1194,7 +1161,7 @@ public sealed class ImportSalesInvoiceService
 				rowHasErrors = true;
 			}
 
-			//-------Validate required fields------------
+			// Validate required fields
 			if (string.IsNullOrWhiteSpace(invoiceCode))
 				AddRowError("Invoice code is required.", "InvoiceCode", code: ImportErrorTypes.InvoiceCodeMissing);
 			if (IsMissingOrEmpty(logicalRow.Cell("InvoiceDate")))
@@ -1202,14 +1169,14 @@ public sealed class ImportSalesInvoiceService
 			else if (!TryGetDateOnly(logicalRow.Cell("InvoiceDate")!, out invoiceDate, invoiceDateFormat))
 				AddRowError("Invoice date is invalid.", "InvoiceDate", code: ImportErrorTypes.InvoiceDateInvalid, value: GetString(logicalRow.Cell("InvoiceDate")!));
 
-			//-------Validate customer-----------------
+			// Validate customer
 			List<int>? customerCandidateIds = null;
 			if (!InvoiceDataValidator.TryResolveCustomer(customerCode, customerName, province, city, customerType, addressLine,
 					customerByCode, allCustomers, out var resolvedCustomer, out var customerSuggestions, out var customerAmbiguous))
 			{
 				if (customerAmbiguous is { Count: > 1 })
 				{
-					// Several different customers fit. Default to the lowest id and let the user pick on the results page.
+					// Several different customers fit.
 					customerCandidateIds = customerAmbiguous
 						.Select(c => c.CustomerId)
 						.Distinct()
@@ -1232,7 +1199,7 @@ public sealed class ImportSalesInvoiceService
 				}
 			}
 
-			// ── Order Type Resolution ────────────────────────────────────────────
+			// Order Type Resolution
 			decimal? netAmountValue = null;
 			if (hasNetAmountColumn && netAmountCell != null && TryGetDecimal(netAmountCell, out var parsedNet))
 				netAmountValue = parsedNet;
@@ -1259,7 +1226,7 @@ public sealed class ImportSalesInvoiceService
 				normalizedOrderType = string.Empty;
 			}
 
-			// ── SKU / Item Resolution ────────────────────────────────────────────
+			// SKU / Item Resolution
 			if (!InvoiceDataValidator.TryResolveItem(
 					skuCode, itemName,
 					subdItemsBySkuGroup, allSubdItems,
@@ -1294,7 +1261,7 @@ public sealed class ImportSalesInvoiceService
 				}
 			}
 
-			// ── Quantity & UOM ───────────────────────────────────────────────────
+			// Quantity & UOM
 			void FinalizeErroredRow()
 			{
 				if (!rowHasErrors || string.IsNullOrWhiteSpace(invoiceCode)) return;
@@ -1457,8 +1424,7 @@ public sealed class ImportSalesInvoiceService
 			}
 			else
 			{
-				// One Net Amount covers the whole Excel row, so with split quantity columns it goes on the first
-				// emitted line only; giving it to every line would count it twice.
+				// One Net Amount covers the whole Excel row.
 				var netAmountUsed = false;
 
 				void TryEmitSplitRow(string field, string uomLabel, string errorField)
@@ -1591,8 +1557,6 @@ public sealed class ImportSalesInvoiceService
 		return cell.IsEmpty();
 	}
 
-	private static string GetString(IXLRow row, int columnNumber) => GetString(row.Cell(columnNumber));
-
 	private static string GetString(IXLCell cell)
 	{
 		if (cell.HasFormula)
@@ -1709,7 +1673,6 @@ public sealed class ImportSalesInvoiceService
 		}
 
 		// The admin picked a text format for this column: use exactly that, never guess.
-		// This has to come before TryGetValue<DateTime>, which would otherwise guess first.
 		if (!string.IsNullOrWhiteSpace(dateFormat) && cell.DataType != XLDataType.Number)
 		{
 			var formatted = cell.GetString().Trim();
@@ -1807,10 +1770,7 @@ public sealed class ImportSalesInvoiceService
 
 	private const string SalesmanMissingMessage = "Salesman name is missing.";
 
-	/// <summary>
-	/// Evidence-only facts for a "UOM not found" row: the item code, the item's name (Entriel's own name when the item was found, otherwise
-	/// the file's) and the unit as uploaded. Never part of the error's identity: that stays the unit (Value) and the SKU (Context).
-	/// </summary>
+	// Evidence-only facts for a "UOM not found" row.
 	private static IReadOnlyDictionary<string, string?> UomDetails(string? itemCode, string? masterItemName, string? uploadedItemName, string? uploadedUom) =>
 		new Dictionary<string, string?>
 		{
@@ -1965,10 +1925,7 @@ public sealed class ImportSalesInvoiceService
 	private static string BuildChoiceLabel(ImportedInvoiceRow row) =>
 		!string.IsNullOrWhiteSpace(row.SkuCode) ? row.SkuCode : row.ItemName;
 
-	/// <summary>
-	/// Call after each commit. For every saved invoice whose customer the user picked, remembers that the file's customer
-	/// is that customer, so the next import resolves it without a warning. Best-effort: never fails the commit.
-	/// </summary>
+	// Call after each commit.
 	public async Task SaveConfirmedCustomerMappingsAsync(IEnumerable<PreparedInvoice> committed, int userId, CancellationToken cancellationToken = default)
 	{
 		var picks = committed
@@ -1984,7 +1941,7 @@ public sealed class ImportSalesInvoiceService
 			var customerIds = g.Select(x => x.CustomerId).Distinct().ToList();
 			if (customerIds.Count != 1)
 			{
-				// The same file customer was given different customers on different invoices. Don't guess which one to remember.
+				// The same file customer was given different customers on different invoices.
 				_logger.LogWarning("Customer mapping skipped for '{Code}' / '{Name}': picked as {Count} different customers.",
 					g.First().Source.Code, g.First().Source.Name, customerIds.Count);
 				continue;
@@ -2026,8 +1983,7 @@ public sealed class ImportSalesInvoiceService
 			return;
 		}
 
-		// Mappings that already carry this file customer. Same rule the import uses to resolve it:
-		// subd code when the file has a code (Step 1.5), otherwise subd name (Step 1.9).
+		// Mappings that already carry this file customer.
 		var query = db.SubdCustomers.AsNoTracking()
 			.Where(m => m.Customer.SubDistributorId == subDistributorId);
 		query = code.Length > 0
@@ -2041,7 +1997,7 @@ public sealed class ImportSalesInvoiceService
 		// Already mapped to the chosen customer: nothing to do.
 		if (existing.Any(e => e.CustomerId == chosen.CustomerId)) return;
 
-		// Mapped to a different active customer: that is an admin's mapping, never overwrite it from an import.
+		// Mapped to a different active customer.
 		if (existing.Any(e => e.IsActive))
 		{
 			_logger.LogWarning("Customer mapping for '{Code}' / '{Name}' already points to another customer; not changed.", code, name);
@@ -2063,7 +2019,7 @@ public sealed class ImportSalesInvoiceService
 		}
 		catch (DbUpdateException ex) when (ex.InnerException is Microsoft.Data.SqlClient.SqlException { Number: 2601 or 2627 })
 		{
-			// Someone saved the same mapping at the same moment, or it exists on an inactive customer. Theirs stands.
+			// Someone saved the same mapping at the same moment, or it exists on an inactive customer.
 			_logger.LogInformation("Customer mapping for '{Code}' / '{Name}' already exists.", code, name);
 		}
 	}

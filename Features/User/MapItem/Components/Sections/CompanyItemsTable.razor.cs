@@ -26,7 +26,7 @@ public partial class CompanyItemsTable : IDisposable
     [Parameter] public EventCallback<MapCompanyItemViewRow> OnCompanyItemRowClicked { get; set; }
     [Parameter] public EventCallback OnClearCompanyItemFilter { get; set; }
 
-    // ── Search (debounced) ──
+    // Search (debounced)
     private string _searchInput = "";
     private string _committedSearch = "";
     private CancellationTokenSource? _debounceCts;
@@ -69,7 +69,7 @@ public partial class CompanyItemsTable : IDisposable
         await InvokeAsync(StateHasChanged);
     }
 
-    // ── Pagination ──
+    // Pagination
     private int CurrentPage { get; set; } = 1;
     private const int PageSize = 50;
 
@@ -79,7 +79,7 @@ public partial class CompanyItemsTable : IDisposable
     private IEnumerable<MapCompanyItemViewRow> PagedCompanyItems =>
         FilteredCompanyItems.Skip((CurrentPage - 1) * PageSize).Take(PageSize);
 
-    // ── Filter/sort cache (single declaration) ──
+    // Filter/sort cache (single declaration)
     private List<MapCompanyItemViewRow>? _cachedFiltered;
     private string? _cacheKey;
 

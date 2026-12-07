@@ -52,7 +52,7 @@
                 <div class="ibd-note ibd-note-@(messageIsError ? "warn" : "gold")" role="status">@message</div>
             }
 
-            @* ---------- file information ---------- *@
+            @* file information *@
             <section class="ibd-card ibd-strip" aria-label="File information">
                 <div><span>Subdistributor</span><b>@(batch.SubDistributorName ?? "—")</b></div>
                 <div><span>Uploaded</span><b>@Date(batch.UploadedAtPht)</b></div>
@@ -64,7 +64,7 @@
 
             <div class="clt-layout">
 
-                @* ---------- sidebar: counts + filters ---------- *@
+                @* sidebar: counts + filters *@
                 <aside class="clt-sidebar">
                     <div class="clt-sidebar-stats">
                         <div class="clt-stat">
@@ -125,7 +125,7 @@
                                 }
                             </aside>
 
-                            @* ---------- errors found in this file ---------- *@
+                            @* errors found in this file *@
                             <main class="clt-main">
                                 <div class="clt-table-card">
                                     <div class="clt-table-scroll ibd-table-scroll">

@@ -9,7 +9,6 @@ namespace STTproject.Features.Admin.Users.Services
     public class AdminUserService : IAdminUserService
     {
         private readonly IDbContextFactory<EntrielContext> _dbFactory;
-        private readonly IConfiguration _config;
         private static readonly TimeZoneInfo PhTimeZone =
             TimeZoneInfo.FindSystemTimeZoneById(
                 OperatingSystem.IsWindows() ? "Singapore Standard Time" : "Asia/Manila");
@@ -18,10 +17,9 @@ namespace STTproject.Features.Admin.Users.Services
             TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, PhTimeZone);
 
 
-        public AdminUserService(IDbContextFactory<EntrielContext> dbFactory, IConfiguration config)
+        public AdminUserService(IDbContextFactory<EntrielContext> dbFactory)
         {
             _dbFactory = dbFactory;
-            _config = config;
         }
 
         public async Task<string?> GetUserNameByIdAsync(int? userId)
@@ -43,8 +41,7 @@ namespace STTproject.Features.Admin.Users.Services
             var entity = new Data.User
             {
                 Username = dto.UserName ?? string.Empty,
-                // 🔓 Hashing disabled for now — will re-enable later
-                // Password = BCrypt.Net.BCrypt.HashPassword(plainPassword),
+                // 🔓 Hashing disabled for now.
                 Password = plainPassword,
                 FullName = dto.FullName ?? string.Empty,
                 Role = dto.Role ?? string.Empty,
@@ -56,52 +53,9 @@ namespace STTproject.Features.Admin.Users.Services
             db.Users.Add(entity);
             await db.SaveChangesAsync();
 
-            // 📧 Email sending disabled for now — will re-enable later
-            // if (!string.IsNullOrWhiteSpace(dto.Email))
-            // {
-            //     await SendAccountEmailAsync(
-            //         toEmail: dto.Email,
-            //         fullName: dto.FullName ?? dto.UserName ?? "",
-            //         username: dto.UserName ?? "",
-            //         plainPassword: plainPassword,
-            //         isNewUser: true);
-            // }
+            // 📧 Email sending disabled for now.
 
             return await GetUserByIdAsync(entity.UserId);
-        }
-        private async Task SendAccountEmailAsync(string toEmail, string fullName, string username, string plainPassword, bool isNewUser)
-        {
-            try
-            {
-                var settings = _config.GetSection("EmailSettings");
-
-                var host = settings["Host"] ?? throw new InvalidOperationException("EmailSettings:Host is missing.");
-                var port = int.Parse(settings["Port"] ?? "587");
-                var smtpUser = settings["Username"] ?? throw new InvalidOperationException("EmailSettings:Username is missing.");
-                var smtpPass = settings["Password"] ?? throw new InvalidOperationException("EmailSettings:Password is missing.");
-                var fromName = settings["FromName"] ?? "STT Project";
-
-                var subject = isNewUser ? "Your Account Has Been Created" : "Your Password Has Been Updated";
-                var body = isNewUser
-                    ? $"Hi {fullName},\n\nYour account has been created.\n\nUsername: {username}\nPassword: {plainPassword}\n\nPlease change your password after logging in."
-                    : $"Hi {fullName},\n\nYour password has been updated.\n\nUsername: {username}\nNew Password: {plainPassword}\n\nIf you did not request this, contact your administrator.";
-
-                var message = new MimeMessage();
-                message.From.Add(new MailboxAddress(fromName, smtpUser));
-                message.To.Add(new MailboxAddress(fullName, toEmail));
-                message.Subject = subject;
-                message.Body = new TextPart("plain") { Text = body };
-
-                using var client = new SmtpClient();
-                await client.ConnectAsync(host, port, MailKit.Security.SecureSocketOptions.StartTls);
-                await client.AuthenticateAsync(smtpUser, smtpPass);
-                await client.SendAsync(message);
-                await client.DisconnectAsync(true);
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Email send failed: {ex.Message}");
-            }
         }
         private static string GenerateRandomPassword(int length = 12)
         {
@@ -128,23 +82,12 @@ namespace STTproject.Features.Admin.Users.Services
             if (!string.IsNullOrWhiteSpace(dto.Password))
             {
                 // 🔓 Hashing disabled for now — will re-enable later
-                // entity.Password = BCrypt.Net.BCrypt.HashPassword(dto.Password);
                 entity.Password = dto.Password;
             }
 
             await db.SaveChangesAsync();
 
-            // 📧 Email sending disabled for now — will re-enable later
-            // var passwordChanged = !string.IsNullOrWhiteSpace(dto.Password);
-            // if (passwordChanged && !string.IsNullOrWhiteSpace(entity.Email))
-            // {
-            //     await SendAccountEmailAsync(
-            //         toEmail: entity.Email,
-            //         fullName: entity.FullName ?? entity.Username ?? "",
-            //         username: entity.Username ?? "",
-            //         plainPassword: dto.Password!,
-            //         isNewUser: false);
-            // }
+            // 📧 Email sending disabled for now.
 
             return dto;
         }
@@ -172,8 +115,7 @@ namespace STTproject.Features.Admin.Users.Services
                     IsActive = u.IsActive,
                     CreatedDate = u.CreatedDate,
                     UpdatedDate = u.UpdatedDate,
-                    // CreatedBy = u.CreatedBy,
-                    // UpdatedBy = u.UpdatedBy,
+                    // CreatedBy = u.CreatedBy, UpdatedBy = u.UpdatedBy,
                 }).ToListAsync();
         }
 
@@ -231,8 +173,7 @@ namespace STTproject.Features.Admin.Users.Services
                     IsActive = u.IsActive,
                     CreatedDate = u.CreatedDate,
                     UpdatedDate = u.UpdatedDate,
-                    // CreatedBy = u.CreatedBy,
-                    // UpdatedBy = u.UpdatedBy,
+                    // CreatedBy = u.CreatedBy, UpdatedBy = u.UpdatedBy,
                 })
                 .ToListAsync();
 
@@ -258,8 +199,7 @@ namespace STTproject.Features.Admin.Users.Services
                 IsActive = entity.IsActive,
                 CreatedDate = entity.CreatedDate,
                 UpdatedDate = entity.UpdatedDate,
-                // CreatedBy = entity.CreatedBy,
-                // UpdatedBy = entity.UpdatedBy,
+                // CreatedBy = entity.CreatedBy, UpdatedBy = entity.UpdatedBy,
             };
         }
     }

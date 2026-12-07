@@ -27,7 +27,7 @@
 
                 <div class="@(WantsReport && WantsFiles ? "ex-cols ex-cols-2" : "ex-cols")">
 
-                    @* ---------- left column: the error report ---------- *@
+                    @* left column: the error report *@
                     @if (WantsReport)
                     {
                         <div class="ex-col">
@@ -168,7 +168,7 @@
                                         </div>
                                     }
 
-                                    @* ---------- right column: the original files ---------- *@
+                                    @* right column: the original files *@
                                     @if (WantsFiles)
                                     {
                                         <div class="ex-col">
@@ -364,13 +364,13 @@
     [Parameter] public bool Show { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
 
-    /// <summary>Snapshot of the page's filters taken when the modal was opened. The modal edits its own copy.</summary>
+    // Snapshot of the page's filters taken when the modal was opened.
     [Parameter] public ImportErrorFilter? Filter { get; set; }
 
-    /// <summary>True when the admin is on the "By Import File" view.</summary>
+    // True when the admin is on the "By Import File" view.
     [Parameter] public bool IsImportBatch { get; set; }
 
-    /// <summary>Rows matching the page's filters (errors, or files in the By Import File view).</summary>
+    // Rows matching the page's filters (errors, or files in the By Import File view).
     [Parameter] public int FilteredCount { get; set; }
 
     private ImportErrorExportContent content = ImportErrorExportContent.ErrorReport;
@@ -555,7 +555,7 @@
         }
     }
 
-    // ---- choices ----
+    // choices
 
     private async Task SetContentAsync(ImportErrorExportContent value)
     {
@@ -592,7 +592,7 @@
         }
     }
 
-    // ---- error filters ----
+    // error filters
 
     private static ImportErrorFilter CloneFilter(ImportErrorFilter f) => new()
     {
@@ -649,7 +649,7 @@
         await RefreshFileCountAsync();
     }
 
-    // ---- file count (Related / All) ----
+    // file count (Related / All)
 
     private async Task RefreshFileCountAsync()
     {
@@ -673,7 +673,7 @@
         }
     }
 
-    // ---- file picker ----
+    // file picker
 
     private ImportFileFilter BuildFileFilter() => new()
     {
@@ -787,7 +787,7 @@
         selectionNotice = null;
     }
 
-    // ---- export ----
+    // export
 
     private ImportErrorExportRequest BuildRequest() => new()
     {

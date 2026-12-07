@@ -282,7 +282,7 @@
     font-weight: 700;
 }
 
-/* ── UOM cell: compact chips (name + price); size is in the tooltip ── */
+/* UOM cell: compact chips (name + price); size is in the tooltip */
 .uom-lines {
     display: flex;
     flex-wrap: wrap;

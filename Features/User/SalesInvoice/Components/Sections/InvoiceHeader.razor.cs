@@ -19,7 +19,6 @@ public partial class InvoiceHeader
     private ElementReference customerCodeInput;
     private GenericAutocomplete<CustomerDataModel>? customerNameAutocomplete;
     private ElementReference saveButton;
-    private IJSObjectReference? jsModule;
     [Parameter] public EventCallback OnDraftChanged { get; set; }
     private Dictionary<string, string> ValidationErrors { get; set; } = new();
     private CancellationTokenSource? invoiceNumberCheckCts;
@@ -257,54 +256,12 @@ SalesInvoiceValidation.Header.InvoiceNumber.ErrorMessage);
         return Task.CompletedTask;
     }
 
-    private Task HandleCustomerNameValueChanged(string? value)
-    {
-        Invoice.CustomerName = value ?? string.Empty;
-        Invoice.CustomerId = 0;
-        Invoice.CustomerCode = string.Empty;
-        SyncCustomerState();
-        return OnDraftChanged.InvokeAsync();
-    }
-
     // Handler for typing only (do not sync/clear IDs while user types)
     private Task HandleCustomerNameTyping(string? value)
     {
         Invoice.CustomerName = value ?? string.Empty;
         // Keep existing IDs until selection is confirmed
         return OnDraftChanged.InvokeAsync();
-    }
-
-    private async Task HandleCustomerNameKeyDown(KeyboardEventArgs e)
-    {
-        if (e.Key != "Enter")
-        {
-            return;
-        }
-
-        if (Invoice.CustomerId <= 0)
-        {
-            SetFieldError(SalesInvoiceValidation.Header.CustomerName.Key, SalesInvoiceValidation.Header.CustomerName.ErrorMessage);
-            return;
-        }
-
-        ClearFieldError(SalesInvoiceValidation.Header.CustomerName.Key);
-        ClearFieldError(SalesInvoiceValidation.Header.CustomerCode.Key);
-        await Task.Delay(10);
-
-        await salesManNameInput.FocusAsync();
-    }
-
-    private Task HandleCustomerNameBlur(FocusEventArgs _)
-    {
-        if (Invoice.CustomerId <= 0)
-        {
-            SetFieldError(SalesInvoiceValidation.Header.CustomerName.Key, SalesInvoiceValidation.Header.CustomerName.ErrorMessage);
-            return Task.CompletedTask;
-        }
-
-        ClearFieldError(SalesInvoiceValidation.Header.CustomerName.Key);
-        ClearFieldError(SalesInvoiceValidation.Header.CustomerCode.Key);
-        return Task.CompletedTask;
     }
 
     private static string FormatCustomerAddress(CustomerDataModel customer)
@@ -369,12 +326,6 @@ SalesInvoiceValidation.Header.InvoiceNumber.ErrorMessage);
         }
     }
 
-    private async Task OpenSelectDropdownAsync(ElementReference selectRef)
-    {
-        jsModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "/js/salesinvoice.js");
-        await jsModule.InvokeVoidAsync("openSelectDropdown", selectRef);
-    }
-
     private async Task ValidateAndSave()
     {
         // Acquire lock to ensure sequential execution with other invoice number checks
@@ -420,18 +371,8 @@ SalesInvoiceValidation.Header.InvoiceNumber.ErrorMessage);
 
     private Task HandleInputCodeChanged()
     {
-        // When typing/pasting a code, clear out the ID internally so SyncCustomerState
-        // looks strictly by string instead of falling back to the old ID that hasn't changed yet.
+        // When typing/pasting a code, clear out the ID internally so SyncCustomerState looks strictly by string.
         Invoice.CustomerId = 0;
-        SyncCustomerState();
-        return OnDraftChanged.InvokeAsync();
-    }
-
-    private Task HandleCustomerNameChanged()
-    {
-        // When picking dropdown name, clear code out temporarily
-        // to force the sync to prioritize searching by the Dropdown ID.
-        Invoice.CustomerCode = string.Empty;
         SyncCustomerState();
         return OnDraftChanged.InvokeAsync();
     }
@@ -499,14 +440,11 @@ SalesInvoiceValidation.Header.InvoiceNumber.ErrorMessage);
         return Task.CompletedTask;
     }
 
-    async ValueTask IAsyncDisposable.DisposeAsync()
+    ValueTask IAsyncDisposable.DisposeAsync()
     {
         invoiceNumberCheckCts?.Cancel();
         invoiceNumberCheckCts?.Dispose();
-        if (jsModule is not null)
-        {
-            await jsModule.DisposeAsync();
-        }
+        return ValueTask.CompletedTask;
     }
 
     private void SyncCustomerState()
@@ -515,8 +453,7 @@ SalesInvoiceValidation.Header.InvoiceNumber.ErrorMessage);
             !string.IsNullOrWhiteSpace(Invoice.CustomerCode) && customer.CustomerCode.Equals(Invoice.CustomerCode,
 StringComparison.OrdinalIgnoreCase));
 
-        // Instead of falling back blindly, let's make sure the user hasn't explicitly
-        // deleted the code but the ID lingered from a prior selection.
+        // Don't reuse an old ID if the user cleared the code.
         if (selectedCustomer is null && Invoice.CustomerId > 0 && !string.IsNullOrWhiteSpace(Invoice.CustomerCode))
         {
             selectedCustomer = FilteredCustomers.FirstOrDefault(customer => customer.CustomerId == Invoice.CustomerId);

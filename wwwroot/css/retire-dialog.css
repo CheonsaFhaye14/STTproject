@@ -1,4 +1,4 @@
-/* Delete / retire pop-ups of Map Items (RetireShell, RetireItemDialog, RetireUomDialog, UnitMoveCard, MoveBanner, MoveTotals, MoveConfirm). */
+/* Delete / retire pop-ups of Map Items. */
 
 .rd-overlay {
     position: fixed; inset: 0; z-index: 1100;

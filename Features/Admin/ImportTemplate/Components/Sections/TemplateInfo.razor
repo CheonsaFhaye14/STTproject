@@ -116,11 +116,11 @@
     [Parameter] public List<string> Principals { get; set; } = new();
     [Parameter] public bool IsNew { get; set; }
 
-    /// <summary>True = global default. Owned by the page; use @bind-IsGlobal.</summary>
+    // True = global default.
     [Parameter] public bool IsGlobal { get; set; } = true;
     [Parameter] public EventCallback<bool> IsGlobalChanged { get; set; }
 
-    /// <summary>Raised when something the other section depends on changes.</summary>
+    // Raised when something the other section depends on changes.
     [Parameter] public EventCallback OnChanged { get; set; }
 
     private ImportScope? Scope => ImportFieldRegistry.Get(Model.ImportType)?.Scope;

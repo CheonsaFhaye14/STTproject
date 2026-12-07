@@ -1,5 +1,4 @@
-// Admin dashboard: tells each panel how many table rows fit in its area,
-// so tables page instead of making the page scroll.
+// Admin dashboard: tells each panel how many table rows fit in its area.
 const watchers = new Map();
 let nextId = 1;
 

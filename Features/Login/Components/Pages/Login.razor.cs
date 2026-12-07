@@ -46,17 +46,13 @@ namespace STTproject.Features.Login.Components.Pages
 
         private bool ShowSuccessToast => string.Equals(SuccessCode, "true", StringComparison.OrdinalIgnoreCase);
 
-        // Where the toast redirects to once it's shown. Defaults to /dashboard —
-        // change this or pass ?returnUrl=/wherever from your /login handler.
+        // Where the toast redirects to once it's shown.
         private string RedirectTarget => string.IsNullOrWhiteSpace(ReturnUrl) ? "/dashboard" : ReturnUrl;
 
         private bool RememberMe => string.Equals(RememberMeRaw, "true", StringComparison.OrdinalIgnoreCase)
             || string.Equals(RememberMeRaw, "1", StringComparison.OrdinalIgnoreCase);
 
-        // The last role picked on this browser, kept like a draft: the page's script writes this cookie
-        // whenever a role radio changes. It only holds "Admin" or "Encoder" and grants nothing; the
-        // /login handler still checks the role against the account. Read during the server pass and
-        // carried into the interactive render (where HttpContext isn't available) by [PersistentState].
+        // The last role picked on this browser, kept like a draft.
         private const string LastRoleCookie = "entriel_login_role";
 
         [PersistentState]
@@ -83,8 +79,7 @@ namespace STTproject.Features.Login.Components.Pages
             if (HttpContext?.User.Identity?.IsAuthenticated != true)
                 return;
 
-            // Came back from a failed login attempt, or the success toast is handling
-            // its own redirect: show the page as-is.
+            // Came back from a failed login attempt.
             if (!string.IsNullOrEmpty(ErrorCode) || ShowSuccessToast)
                 return;
 
@@ -120,10 +115,7 @@ namespace STTproject.Features.Login.Components.Pages
             };
         }
 
-        /// <summary>
-        /// Returns where an already signed-in user should go, or null (after signing them out)
-        /// if their account no longer exists or was deactivated.
-        /// </summary>
+        // Returns where an already signed-in user should go.
         private async Task<string?> ResolveLandingPageAsync(HttpContext httpContext)
         {
             var idClaim = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier);

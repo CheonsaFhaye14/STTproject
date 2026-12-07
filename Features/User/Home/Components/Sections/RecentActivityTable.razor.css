@@ -191,8 +191,7 @@
         position: sticky;
         top: 0;
         z-index: 2;
-        /* paint over the 6px row gaps above and below the sticky header,
-           so scrolling rows don't show through and look overlapped */
+        /* paint over the 6px row gaps above and below the sticky header. */
         box-shadow: 0 -6px 0 0 #FFFFFF, 0 6px 0 0 #FFFFFF;
     }
 

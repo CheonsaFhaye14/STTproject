@@ -7,14 +7,11 @@ using STTproject.Features.Pricing;
 
 namespace STTproject.Features.User.MapItem.Services;
 
-/// <summary>A unit of a subd item, with how many saved invoice lines use it.</summary>
+// A unit of a subd item, with how many saved invoice lines use it.
 public sealed record TransferUomInfo(int ItemsUomId, int SubdItemId, string UomName, decimal? Conversion, bool IsActive,
     int Lines = 0, int Invoices = 0, decimal? Price = null, string? StockUomName = null)
 {
-    /// <summary>
-    /// The unit's size in the company stock UOM, in words: "1 CS" (the stock unit), "2 CS", "24 per CS".
-    /// Without a stock UOM (free item) the bare conversion: "×2".
-    /// </summary>
+    // The unit's size in the company stock UOM, in words: "1 CS" (the stock unit), "2 CS", "24 per CS".
     public string SizeText
     {
         get
@@ -29,9 +26,7 @@ public sealed record TransferUomInfo(int ItemsUomId, int SubdItemId, string UomN
         }
     }
 
-    /// <summary>
-    /// How much stock a quantity of this unit is: "16 PK", "1/12 PK", "2.5 PK". Null without a conversion or stock UOM.
-    /// </summary>
+    // How much stock a quantity of this unit is: "16 PK", "1/12 PK", "2.5 PK".
     public string? StockFor(decimal quantity)
     {
         var c = InvoiceLineTransferService.Snap(Conversion);
@@ -46,24 +41,24 @@ public sealed record TransferUomInfo(int ItemsUomId, int SubdItemId, string UomN
         return $"{InvoiceLineTransferService.FormatRatio(v)} {stock}";
     }
 
-    /// <summary>"2 CS · ₱1,713.34": size and today's price.</summary>
+    // "2 CS · ₱1,713.34": size and today's price.
     public string Detail => Price is decimal p ? $"{SizeText} · ₱{p:N2}" : SizeText;
 
-    /// <summary>For a dropdown: "PC — 2 CS · ₱1,713.34".</summary>
+    // For a dropdown: "PC — 2 CS · ₱1,713.34".
     public string OptionText => $"{UomName} — {Detail}";
 
-    /// <summary>"PK (×2)", "PC (1/12)", or just the name at conversion 1. Drifted saves (2.000004) read as meant (2).</summary>
+    // "PK (×2)", "PC (1/12)", or just the name at conversion 1. Drifted saves.
     public string Label => InvoiceLineTransferService.ConversionText(Conversion) is { } text ? $"{UomName} ({text})" : UomName;
 }
 
-/// <summary>A subd item with its units. Lines / Invoices count the saved invoices that use it.</summary>
+// A subd item with its units.
 public sealed record TransferItemInfo(int SubdItemId, int SubDistributorId, string Code, string Name, int CompanyItemId,
     bool IsActive, IReadOnlyList<TransferUomInfo> Uoms, int Lines = 0, int Invoices = 0,
     string? CompanyItemCode = null, string? CompanyItemName = null)
 {
     public string Label => $"{Code} - {Name}";
 
-    /// <summary>"10014235 - TWIN EARL GREY …", or null when the company item isn't loaded.</summary>
+    // "10014235 - TWIN EARL GREY …", or null when the company item isn't loaded.
     public string? CompanyItemLabel =>
         string.IsNullOrWhiteSpace(CompanyItemCode) && string.IsNullOrWhiteSpace(CompanyItemName) ? null
         : string.IsNullOrWhiteSpace(CompanyItemCode) ? CompanyItemName
@@ -71,39 +66,33 @@ public sealed record TransferItemInfo(int SubdItemId, int SubDistributorId, stri
         : $"{CompanyItemCode} - {CompanyItemName}";
 }
 
-/// <summary>
-/// A line that can't move. WouldBe is the quantity it would get in the new unit when that isn't a whole number
-/// (keeping the stock amount); null when it's blocked for another reason (no price, …).
-/// </summary>
+// A line that can't move.
 public sealed record TransferBlockedLine(string InvoiceCode, DateOnly InvoiceDate, string FromUom, int Quantity, string Reason,
     int FromItemsUomId = 0, int ToItemsUomId = 0, string? ToUom = null, decimal? WouldBe = null)
 {
     public bool IsSizeBlock => WouldBe is not null;
 }
 
-/// <summary>One "from → to" pair of a move: how many lines can move, how many can't, and the amounts of those that can.</summary>
+// One "from → to" pair of a move.
 public sealed record TransferMoveSummary(string FromUom, string ToUom, int Lines, string QuantityRule)
 {
     public int FromItemsUomId { get; init; }
     public int ToItemsUomId { get; init; }
     public int Blocked { get; init; }
-    /// <summary>Blocked because the quantity wouldn't be whole in the new unit.</summary>
+    // Blocked because the quantity wouldn't be whole in the new unit.
     public int SizeBlocked { get; init; }
     public int Movable => Lines - Blocked;
     public decimal AmountBefore { get; init; }
     public decimal AmountAfter { get; init; }
-    /// <summary>How quantities change for this unit.</summary>
+    // How quantities change for this unit.
     public QuantityMode Mode { get; init; }
-    /// <summary>Lines whose quantity wouldn't be whole when keeping the stock (whatever the chosen mode).</summary>
+    // Lines whose quantity wouldn't be whole when keeping the stock (whatever the chosen mode).
     public int NotWholeLines { get; init; }
-    /// <summary>One line to show before / after: the first blocked one, else the first one.</summary>
+    // One line to show before / after: the first blocked one, else the first one.
     public TransferExampleLine? Example { get; init; }
 }
 
-/// <summary>
-/// One invoice line before and after the move. NewQuantity / NewAmount are null when it can't move;
-/// WouldBe is then the fraction it would get (keeping the stock), and Reason why it can't.
-/// </summary>
+// One invoice line before and after the move.
 public sealed record TransferExampleLine(string InvoiceCode, DateOnly InvoiceDate, int Quantity, decimal Amount,
     int? NewQuantity, decimal? NewAmount, decimal? WouldBe, string? Reason);
 
@@ -115,14 +104,14 @@ public sealed class TransferPreview
     public decimal AmountAfter { get; init; }
     public List<TransferMoveSummary> Moves { get; init; } = new();
     public List<TransferBlockedLine> Blocked { get; init; } = new();
-    /// <summary>Identifies exactly what was previewed; the move is refused if the data changed since.</summary>
+    // Identifies exactly what was previewed; the move is refused if the data changed since.
     public string Fingerprint { get; init; } = string.Empty;
-    /// <summary>The move can't be planned at all (bad target, missing unit choice, …).</summary>
+    // The move can't be planned at all (bad target, missing unit choice, …).
     public string? Error { get; init; }
 
     public bool CanMove => Error is null && Blocked.Count == 0;
 
-    /// <summary>Some lines are blocked only because their quantity isn't whole in the new unit (keeping the stock amount).</summary>
+    // Some lines are blocked only.
     public bool HasSizeBlocks { get; init; }
 
     public static TransferPreview Fail(string error) => new() { Error = error };
@@ -130,28 +119,22 @@ public sealed class TransferPreview
 
 public sealed record TransferResult(bool Ok, string? Error, TransferPreview? Preview = null);
 
-/// <summary>What happens to a moved line's quantity.</summary>
+// What happens to a moved line's quantity.
 public enum QuantityMode
 {
-    /// <summary>Same stock amount: 2 CS becomes 24 PC. For when both units' conversions are right.</summary>
+    // Same stock amount: 2 CS becomes 24 PC.
     KeepStock,
-    /// <summary>Same number as entered: 1 PC becomes 1 PK, re-priced. For when the old unit's conversion was wrong.</summary>
+    // Same number as entered: 1 PC becomes 1 PK, re-priced.
     KeepEntered
 }
 
-/// <summary>Outcome of moving one invoice line: its new quantity and amount, or why it can't move.</summary>
+// Outcome of moving one invoice line: its new quantity and amount, or why it can't move.
 public readonly record struct LinePlan(int Quantity, decimal Amount, decimal BaseQuantity, string? BlockedReason)
 {
     public bool IsBlocked => BlockedReason is not null;
 }
 
-/// <summary>
-/// Moves saved invoice lines off a unit (or a whole item) so it can be deleted.
-/// The stock quantity is kept: 2 BOX(×12) becomes 24 PC. A line whose quantity would not be a whole number in the
-/// target unit is blocked, and nothing moves while any line is blocked. Moved lines are re-priced on their invoice date
-/// with the same rules as saving an invoice (<see cref="InvoicePricing"/>), so the amount only changes by rounding or
-/// when the target item has a different company price.
-/// </summary>
+// Moves saved invoice lines off a unit (or a whole item) so it can be deleted.
 public sealed class InvoiceLineTransferService
 {
     private readonly IDbContextFactory<EntrielContext> _contextFactory;
@@ -163,16 +146,12 @@ public sealed class InvoiceLineTransferService
         _logger = logger;
     }
 
-    // ── Pure rules (unit tested) ─────────────────────────────────────────
+    // Pure rules (unit tested)
 
-    /// <summary>
-    /// The quantity in the target unit that keeps the same stock quantity, or null when it isn't a whole number.
-    /// Same conversion (or both missing) keeps the quantity. Conversions such as 0.0833333333 (1/12) are allowed a
-    /// tiny rounding error: 12 PC → 0.9999999996 CS counts as 1.
-    /// </summary>
+    // The quantity in the target unit that keeps the same stock quantity.
     public static int? ConvertQuantity(int quantity, decimal? fromConversion, decimal? toConversion)
     {
-        // Drifted saves (2.000004) count as the conversion they were meant to be (2), or large quantities would never be whole.
+        // Drifted saves (2.000004) count as the conversion they were meant to be.
         fromConversion = Snap(fromConversion);
         toConversion = Snap(toConversion);
         if (fromConversion == toConversion) return quantity;
@@ -186,7 +165,7 @@ public sealed class InvoiceLineTransferService
         return (int)whole;
     }
 
-    /// <summary>The quantity in the target unit that keeps the stock amount, whole or not (4 decimals). Null without conversions.</summary>
+    // The quantity in the target unit that keeps the stock amount, whole or not (4 decimals).
     public static decimal? ExactQuantity(int quantity, decimal? fromConversion, decimal? toConversion)
     {
         fromConversion = Snap(fromConversion);
@@ -196,7 +175,7 @@ public sealed class InvoiceLineTransferService
         return Math.Round(quantity * fromConversion.Value / toConversion.Value, 4, MidpointRounding.AwayFromZero);
     }
 
-    /// <summary>Plans one line: converted quantity, then the target unit's price on the invoice date.</summary>
+    // Plans one line: converted quantity, then the target unit's price on the invoice date.
     public static LinePlan PlanLine(int quantity, decimal? fromConversion, UomPriceInfo target, bool isCredit, bool isFreeLine,
         QuantityMode mode = QuantityMode.KeepStock)
     {
@@ -215,7 +194,7 @@ public sealed class InvoiceLineTransferService
         return new LinePlan(newQty.Value, amount, target.BaseQuantityFor(newQty.Value), null);
     }
 
-    /// <summary>"qty ×12", "qty ÷12" or "qty unchanged" for one unit pair.</summary>
+    // "qty ×12", "qty ÷12" or "qty unchanged" for one unit pair.
     public static string QuantityRule(decimal? fromConversion, decimal? toConversion, QuantityMode mode = QuantityMode.KeepStock)
     {
         if (mode == QuantityMode.KeepEntered) return "qty unchanged";
@@ -228,10 +207,7 @@ public sealed class InvoiceLineTransferService
             : $"qty ÷{FormatConversion(Math.Round(1m / ratio, 4))}";
     }
 
-    /// <summary>
-    /// The best target unit for a source unit: same conversion and same name, then same conversion, then same name.
-    /// Names are compared the way the stock UOM is matched (CS = CASE, PC = PIECE, …).
-    /// </summary>
+    // The best target unit for a source unit.
     public static int? SuggestTarget(TransferUomInfo from, IReadOnlyList<TransferUomInfo> targets)
     {
         var active = targets.Where(t => t.IsActive && t.ItemsUomId != from.ItemsUomId).ToList();
@@ -244,10 +220,7 @@ public sealed class InvoiceLineTransferService
                 ?? active.FirstOrDefault(SameName))?.ItemsUomId;
     }
 
-    /// <summary>
-    /// How alike two item names are, 0 to 1: the share of words they have in common ("PR-GATSBY HRD &amp; FREE3G 33+3X16"
-    /// vs "PR-GATSBY MAT &amp; HRD3G 33+3X16" ≈ 0.5). Words are letters/digits; one-letter words and "&amp;" don't count.
-    /// </summary>
+    // How alike two item names are, 0 to 1.
     public static double NameSimilarity(string? a, string? b)
     {
         static HashSet<string> Words(string? s) => (s ?? "")
@@ -263,17 +236,14 @@ public sealed class InvoiceLineTransferService
         return (double)x.Intersect(y).Count() / x.Union(y).Count();
     }
 
-    /// <summary>A size ratio for people: whole numbers as is ("24"), else up to 4 decimals ("4.8").</summary>
+    // A size ratio for people: whole numbers as is ("24"), else up to 4 decimals ("4.8").
     public static string FormatRatio(decimal value)
     {
         var whole = Math.Round(value);
         return Math.Abs(value - whole) < 0.0001m ? whole.ToString("0", CultureInfo.InvariantCulture) : FormatConversion(Math.Round(value, 4));
     }
 
-    /// <summary>
-    /// How one unit compares to another, in words: "same size", "1 PC = 2 Piece", "12 PC = 1 CS".
-    /// Ok is true when the sizes match (the quantity stays the same).
-    /// </summary>
+    // How one unit compares to another, in words: "same size", "1 PC = 2 Piece", "12 PC = 1 CS".
     public static (string Text, bool Ok) CompareSizes(TransferUomInfo from, TransferUomInfo to, bool oldNew = false)
     {
         var f = Snap(from.Conversion);
@@ -292,11 +262,11 @@ public sealed class InvoiceLineTransferService
     public static string FormatConversion(decimal value) =>
         value.ToString("0.####", CultureInfo.InvariantCulture);
 
-    /// <summary>A saved conversion as it was meant: 2.000004 → 2, 0.0833333 → 1/12 (same rule as the UOM window).</summary>
+    // A saved conversion as it was meant: 2.000004 → 2, 0.0833333 → 1/12 (same rule as the UOM window).
     public static decimal? Snap(decimal? conversion) =>
         conversion is decimal c && c > 0 ? Components.Modals.AddUom.SnapConversion(c) : conversion;
 
-    /// <summary>"×2", "1/12", or null for conversion 1 / none.</summary>
+    // "×2", "1/12", or null for conversion 1 / none.
     public static string? ConversionText(decimal? conversion)
     {
         if (Snap(conversion) is not decimal c || c <= 0 || c == 1m) return null;
@@ -308,9 +278,9 @@ public sealed class InvoiceLineTransferService
         return $"×{FormatConversion(c)}";
     }
 
-    // ── Reads ────────────────────────────────────────────────────────────
+    // Reads
 
-    /// <summary>The item with every unit (active or not) and how many saved invoice lines use each.</summary>
+    // The item with every unit (active or not) and how many saved invoice lines use each.
     public async Task<TransferItemInfo?> GetItemAsync(int subdItemId, CancellationToken ct = default)
     {
         await using var context = await _contextFactory.CreateDbContextAsync(ct);
@@ -352,7 +322,7 @@ public sealed class InvoiceLineTransferService
             item.CompanyItemCode, item.CompanyItemName);
     }
 
-    /// <summary>Active items of the sub distributor (with their active units) that lines can be moved to.</summary>
+    // Active items of the sub distributor (with their active units) that lines can be moved to.
     public async Task<List<TransferItemInfo>> GetTargetItemsAsync(int subDistributorId, int excludeSubdItemId, CancellationToken ct = default)
     {
         await using var context = await _contextFactory.CreateDbContextAsync(ct);
@@ -382,7 +352,7 @@ public sealed class InvoiceLineTransferService
             .ToList();
     }
 
-    /// <summary>Today's price of each unit (for display only; moved lines are priced on their own invoice date).</summary>
+    // Today's price of each unit (for display only; moved lines are priced on their own invoice date).
     private static async Task<Dictionary<int, decimal?>> TodayPricesAsync(
         EntrielContext context, int subDistributorId, IEnumerable<int> subdItemIds, CancellationToken ct)
     {
@@ -391,9 +361,9 @@ public sealed class InvoiceLineTransferService
         return prices.ToDictionary(kv => kv.Key, kv => kv.Value.IsPriced ? kv.Value.UnitPrice : (decimal?)null);
     }
 
-    // ── Preview ──────────────────────────────────────────────────────────
+    // Preview
 
-    /// <summary>Moving every line of one unit to another active unit of the same item.</summary>
+    // Moving every line of one unit to another active unit of the same item.
     public async Task<TransferPreview> PreviewUomAsync(int fromItemsUomId, int toItemsUomId, QuantityMode mode = QuantityMode.KeepStock,
         CancellationToken ct = default)
     {
@@ -408,10 +378,7 @@ public sealed class InvoiceLineTransferService
         return preview;
     }
 
-    /// <summary>
-    /// Moving every line of a unit to a unit of the same item that isn't saved yet (added in the units window).
-    /// Priced as that unit would be; the real move runs after it's saved (<see cref="MoveToSavedUnitAsync"/>).
-    /// </summary>
+    // Moving every line of a unit to a unit of the same item that isn't saved yet.
     public async Task<TransferPreview> PreviewUomToNewAsync(int fromItemsUomId, string newUomName, decimal conversion,
         QuantityMode mode = QuantityMode.KeepStock, int newUnitId = NewUnitId, CancellationToken ct = default)
     {
@@ -429,13 +396,10 @@ public sealed class InvoiceLineTransferService
         return preview;
     }
 
-    /// <summary>The id an unsaved unit has in a preview.</summary>
+    // The id an unsaved unit has in a preview.
     public const int NewUnitId = -1;
 
-    /// <summary>
-    /// A move queued on an unsaved unit, run after the item was saved: finds the (now saved) unit by name, checks every
-    /// line again and moves them, then deletes the old unit. All or nothing; the error says why when it can't.
-    /// </summary>
+    // A move queued on an unsaved unit, run after the item was saved.
     public async Task<TransferResult> MoveToSavedUnitAsync(int fromItemsUomId, string toUomName, QuantityMode mode, int userId,
         CancellationToken ct = default)
     {
@@ -459,22 +423,19 @@ public sealed class InvoiceLineTransferService
         return await MoveUomAndDeleteAsync(fromItemsUomId, toId.Value, preview.Fingerprint, userId, mode, ct);
     }
 
-    /// <summary>
-    /// Moving every line of an item to another item. <paramref name="uomMap"/>: source unit → target unit.
-    /// <paramref name="modes"/>: source unit → how its quantities change (missing: keep the stock).
-    /// </summary>
+    // Moving every line of an item to another item.
     public async Task<TransferPreview> PreviewItemAsync(int fromSubdItemId, IReadOnlyDictionary<int, int> uomMap,
         IReadOnlyDictionary<int, QuantityMode>? modes = null, bool partial = false, CancellationToken ct = default)
     {
-        // partial: check only the units already matched (the rest are still being picked). The move always needs every unit.
+        // partial: check only the units already matched (the rest are still being picked).
         await using var context = await _contextFactory.CreateDbContextAsync(ct);
         var (preview, _) = await PlanAsync(context, fromSubdItemId, uomMap, requireAllUnits: !partial, sameItem: false, modes, track: false, ct);
         return preview;
     }
 
-    // ── Move ─────────────────────────────────────────────────────────────
+    // Move
 
-    /// <summary>Moves the unit's lines to the target unit, then deletes the unit. All or nothing.</summary>
+    // Moves the unit's lines to the target unit, then deletes the unit.
     public Task<TransferResult> MoveUomAndDeleteAsync(int fromItemsUomId, int toItemsUomId, string fingerprint, int userId,
         QuantityMode mode = QuantityMode.KeepStock, CancellationToken ct = default) =>
         MoveAsync(async context =>
@@ -491,7 +452,7 @@ public sealed class InvoiceLineTransferService
             if (uom is not null) context.ItemsUoms.Remove(uom);
         }, ct);
 
-    /// <summary>Moves every line of the item to another item, then deletes the item and its units. All or nothing.</summary>
+    // Moves every line of the item to another item, then deletes the item and its units.
     public Task<TransferResult> MoveItemAndDeleteAsync(int fromSubdItemId, IReadOnlyDictionary<int, int> uomMap, string fingerprint,
         int userId, IReadOnlyDictionary<int, QuantityMode>? modes = null, CancellationToken ct = default) =>
         MoveAsync(_ => Task.FromResult<int?>(fromSubdItemId), uomMap, requireAllUnits: true, sameItem: false, modes, fingerprint, userId,
@@ -556,11 +517,7 @@ public sealed class InvoiceLineTransferService
         }
     }
 
-    /// <summary>
-    /// Deleted (archived) invoices that used the unit point to the target too, so restoring them still works.
-    /// Quantities follow the same rule as the live lines; a row that wouldn't be whole stays as it is.
-    /// Their archived amount is kept as it was.
-    /// </summary>
+    // Deleted (archived) invoices that used the unit point to the target too.
     private static async Task RemapArchivedLinesAsync(EntrielContext context, IReadOnlyDictionary<int, int> uomMap,
         IReadOnlyDictionary<int, QuantityMode>? modes, CancellationToken ct)
     {
@@ -586,7 +543,7 @@ public sealed class InvoiceLineTransferService
         }
     }
 
-    // ── Planning ─────────────────────────────────────────────────────────
+    // Planning
 
     private static QuantityMode ModeFor(IReadOnlyDictionary<int, QuantityMode>? modes, int fromItemsUomId) =>
         modes is not null && modes.TryGetValue(fromItemsUomId, out var m) ? m : QuantityMode.KeepStock;

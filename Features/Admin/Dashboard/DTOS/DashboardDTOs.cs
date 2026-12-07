@@ -1,10 +1,6 @@
 namespace STTproject.Features.Admin.Dashboard.DTOs
 {
-    // ---------------------------------------------------------------------
-    // Existing DTOs (kept so the current sections keep compiling until the
-    // new dashboard replaces them). Delete once CustPerSubd,
-    // TotalMonthlyAnnualPrice and SubdItemPerSubd are removed.
-    // ---------------------------------------------------------------------
+    // Existing DTOs (kept so the current sections keep compiling until the new dashboard replaces them).
     public class CustomerPerSubdDto
     {
         public int SubDistributorId { get; set; }
@@ -35,9 +31,7 @@ namespace STTproject.Features.Admin.Dashboard.DTOs
         public int TotalCount => ActiveCount + InactiveCount;
     }
 
-    // ---------------------------------------------------------------------
     // Shared
-    // ---------------------------------------------------------------------
     public class SubdLookupDto
     {
         public int SubDistributorId { get; set; }
@@ -46,31 +40,26 @@ namespace STTproject.Features.Admin.Dashboard.DTOs
         public bool IsActive { get; set; }
     }
 
-    // ---------------------------------------------------------------------
-    // Sales card + panel
-    // One row per sub distributor per month. The page loads this once and
-    // does every year / month / sub distributor filter in memory, so the
-    // filters respond instantly without another database call.
-    // ---------------------------------------------------------------------
+    // Sales card and panel: one row per sub distributor per month.
     public class SalesMonthDto
     {
         public int SubDistributorId { get; set; }
         public int Year { get; set; }
         public int Month { get; set; }
 
-        /// <summary>Sum of Amount on OrderType = 'Invoice' lines.</summary>
+        // Sum of Amount on OrderType = 'Invoice' lines.
         public decimal InvoiceAmount { get; set; }
 
-        /// <summary>credit  total as a positive number (stored negative in the database).</summary>
+        // credit total as a positive number (stored negative in the database).
         public decimal CreditAmount { get; set; }
 
-        /// <summary>Number of SalesInvoice headers with OrderType = 'Invoice'.</summary>
+        // Number of SalesInvoice headers with OrderType = 'Invoice'.
         public int InvoiceCount { get; set; }
 
-        /// <summary>Number of SalesInvoice headers with OrderType = 'Credit'.</summary>
+        // Number of SalesInvoice headers with OrderType = 'Credit'.
         public int CreditCount { get; set; }
 
-        /// <summary>All SalesInvoice headers (invoices + credit) — matches the Sales Invoices page total.</summary>
+        // All SalesInvoice headers (invoices + credit) — matches the Sales Invoices page total.
         public int TotalCount => InvoiceCount + CreditCount;
 
         public decimal NetAmount => InvoiceAmount - CreditAmount;
@@ -82,9 +71,7 @@ namespace STTproject.Features.Admin.Dashboard.DTOs
         public List<SalesMonthDto> Months { get; set; } = new();
     }
 
-    // ---------------------------------------------------------------------
     // Pending import errors card + panel
-    // ---------------------------------------------------------------------
     public class ErrorTypeCountDto
     {
         public string ErrorType { get; set; } = string.Empty;
@@ -101,12 +88,12 @@ namespace STTproject.Features.Admin.Dashboard.DTOs
         public DateTime UploadedAt { get; set; }
         public string BatchStatus { get; set; } = string.Empty;
 
-        /// <summary>How many batches share this batch's ImportFile (same file hash). 1 = uploaded once.</summary>
+        // How many batches share this batch's ImportFile (same file hash).
         public int TimesUploaded { get; set; } = 1;
 
         public int PendingCount { get; set; }
 
-        /// <summary>Earliest CreatedAt of the pending errors counted under this batch.</summary>
+        // Earliest CreatedAt of the pending errors counted under this batch.
         public DateTime OldestPendingAt { get; set; }
 
         public List<ErrorTypeCountDto> Types { get; set; } = new();
@@ -114,18 +101,16 @@ namespace STTproject.Features.Admin.Dashboard.DTOs
 
     public class PendingErrorsSummaryDto
     {
-        /// <summary>Distinct pending ImportError rows (each master error counted once).</summary>
+        // Distinct pending ImportError rows (each master error counted once).
         public int PendingCount { get; set; }
 
-        /// <summary>Pending errors first found in the last 7 days.</summary>
+        // Pending errors first found in the last 7 days.
         public int NewThisWeek { get; set; }
 
         public List<PendingErrorBatchDto> Batches { get; set; } = new();
     }
 
-    // ---------------------------------------------------------------------
     // Price increases card + panel
-    // ---------------------------------------------------------------------
     public class PendingPriceIncreaseDto
     {
         public int CompanyItemPriceHistoryId { get; set; }
@@ -134,26 +119,24 @@ namespace STTproject.Features.Admin.Dashboard.DTOs
         public string ItemName { get; set; } = string.Empty;
         public string Principal { get; set; } = string.Empty;
 
-        /// <summary>null = standard price; 'Regional' / 'National' for dual-priced items.</summary>
+        // null = standard price; 'Regional' / 'National' for dual-priced items.
         public string? PriceListType { get; set; }
 
         public DateTime EffectivityDate { get; set; }
 
-        /// <summary>Price before this schedule (CompanyItemPriceHistory.OldPrice).</summary>
+        // Price before this schedule (CompanyItemPriceHistory.OldPrice).
         public decimal OldPrice { get; set; }
 
         public decimal IncreaseAmount { get; set; }
         public decimal NewPrice { get; set; }
 
-        /// <summary>Active SubdItems of this company item (on this price list when it has one).</summary>
+        // Active SubdItems of this company item (on this price list when it has one).
         public int SubdItemsAffected { get; set; }
 
         public bool IsOverdue { get; set; }
     }
 
-    // ---------------------------------------------------------------------
     // Records card + panel
-    // ---------------------------------------------------------------------
     public class SubdRecordDto
     {
         public int SubDistributorId { get; set; }

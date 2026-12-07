@@ -3,7 +3,7 @@ using STTproject.Data;
 
 namespace STTproject.Features.User.MapItem.Services;
 
-/// <summary>One company price row for the Add UOM price history (price per company stock UOM).</summary>
+// One company price row for the Add UOM price history (price per company stock UOM).
 public sealed record CompanyPriceHistoryRow(
     int CompanyItemPriceHistoryId,
     DateTime EffectivityDate,
@@ -13,10 +13,7 @@ public sealed record CompanyPriceHistoryRow(
     decimal PriceIncreaseAmount,
     DateTime? AppliedDate);
 
-/// <summary>
-/// Reads CompanyItemPriceHistory for the Add UOM window. Register as scoped:
-///     builder.Services.AddScoped&lt;UomPriceHistoryService&gt;();
-/// </summary>
+// Reads CompanyItemPriceHistory for the Add UOM window.
 public class UomPriceHistoryService
 {
     private readonly EntrielContext _context;

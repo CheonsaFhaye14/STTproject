@@ -8,7 +8,7 @@
     <div id="import-results-overlay" class="modal-overlay show" style="display: flex;">
         <div class="modal-box">
 
-            @* ── Modal header ── *@
+            @* Modal header *@
             <div class="modal-header-ent">
                 <div class="mh-left">
                     <div class="mh-icon">
@@ -24,7 +24,7 @@
                 </button>
             </div>
 
-            @* ── Modal body ── *@
+            @* Modal body *@
             <div class="modal-body-ent">
                 @if (ImportResult == null)
                 {
@@ -101,11 +101,11 @@
                         }
                     }
 
-                    @* ── Sticky header controls (stay in place while cards scroll) ── *@
+                    @* Sticky header controls (stay in place while cards scroll) *@
                     
                     <div class="sticky-controls">
 
-                        @* ── Summary stat bar ── *@
+                        @* Summary stat bar *@
                         <div class="stat-bar">
                             <div class="sc">
                                 <div class="sc-label">Total rows</div>
@@ -131,7 +131,7 @@
 
                         @if (cards.Count > 0)
                         {
-                            @* ── Tabs ── *@
+                            @* Tabs *@
                             <div class="tabs">
                                 @if (hasSuccessGroups)
                                 {
@@ -213,7 +213,7 @@
                             </div>
                         }
 
-                        @* ── Select all and bulk actions ── *@
+                        @* Select all and bulk actions *@
                         @if (cards.Count > 0 && groupFilter != GroupFilter.ErrorOnly)
                         {
                             <div class="rp-panel">
@@ -250,7 +250,7 @@
                             </div>
                         }
 
-                        @* ── Global file-level failure ── *@
+                        @* Global file-level failure *@
 
                     </div>
 
@@ -274,7 +274,7 @@
                         <p class="hint-text">Fix the issues in your file and re-upload to continue.</p>
                     }
 
-                    @* ── Pure success (no groups, no global issues) ── *@
+                    @* Pure success (no groups, no global issues) *@
                     @if (cards.Count == 0 && !globalIssues.Any())
                     {
                         <div class="success-banner">
@@ -288,7 +288,7 @@
                         </div>
                     }
 
-                    @* ── Item cards (virtualized: only the visible ones are rendered) ── *@
+                    @* Item cards (virtualized: only the visible ones are rendered) *@
                     @if (cards.Count > 0)
                     {
                         <div class="import-results">
@@ -322,7 +322,7 @@
                                     }
                                     <div class="icard @(isWarn ? "is-warn" : "is-ok")">
  
-                                        @* ── Header: checkbox (only when selectable) · icon · title + chips · badge · chevron ── *@
+                                        @* Header: checkbox (only when selectable) · icon · title + chips · badge · chevron *@
                                         <div class="ich @(isWarn ? "ich-warn" : "ich-ok") @(isExpanded ? "open" : "")"
                                              @onclick="() => ToggleExpand(groupKey)">
                                             <div class="ich-left">
@@ -400,7 +400,7 @@
                                             </div>
                                         </div>
  
-                                        @* ── Decision strip: stock UOM warning, always visible until resolved ── *@
+                                        @* Decision strip: stock UOM warning, always visible until resolved *@
                                         @if (showStockStrip)
                                         {
                                             <div class="strip">
@@ -438,7 +438,7 @@
                                                         </div>
                                                     }
                                                 }
-                                                @* ── Notes under the header ── *@
+                                                @* Notes under the header *@
                                                 @if (!isExpanded && !isSaved && grp.PendingPriceDecisions > 0)
                                                 {
                                                     <div class="strip">
@@ -493,7 +493,7 @@
                                                         </div>
                                                     }
  
-                                                    @* ── Expanded body: stock UOM facts + UOM table ── *@
+                                                    @* Expanded body: stock UOM facts + UOM table *@
                                                     @if (isExpanded && first != null)
                                                     {
                                                         <div class="icb">
@@ -666,7 +666,7 @@
                                                                                     </div>
                                                                                 }
  
-                                                                                @* ── Footer: what selection means for this card ── *@
+                                                                                @* Footer: what selection means for this card *@
                                                                                 <div class="ft @(CardFooterGood(card) ? "ft-ok" : "")">@CardFooterText(card)</div>
                                                                             </div>
                                                                         </Virtualize>
@@ -737,7 +737,7 @@
                                                         }
                                                     </div>
 
-                                                    @* ── Modal footer ── *@
+                                                    @* Modal footer *@
                                                     <div class="modal-footer-ent">
                                                         @if (ImportResult != null && GetSelectedCardCount() > 0)
                                                         {
@@ -753,7 +753,7 @@
                                             </div>
                                         }
 
-                                        @* ── Error report pop-up: all errors, or one error type, with a row count preview ── *@
+                                        @* Error report pop-up: all errors, or one error type, with a row count preview *@
                                         @if (showDownloadModal)
                                         {
                                             var downloadTypes = GetDistinctErrorMessages();
@@ -843,8 +843,7 @@
     private enum GroupFilter { SuccessOnly, WarningOnly, ErrorOnly }
     private enum ItemSortMode { RowAscending, CompanyItem, SubdItem }
 
-    // Everything the list needs about one item is worked out once and kept here,
-    // so rendering and searching never have to rebuild strings or lists per card.
+    // Everything the list needs about one item is worked out once and kept here.
     private sealed record GroupCardViewModel(
     PreparedItemGroup Group,
     ImportMapItemRowResult? First,
@@ -898,11 +897,7 @@
 
     private bool CanCommit => ImportResult != null && GetSelectedCardCount() > 0;
 
-    // ── Caches ────────────────────────────────────────────────────────────
-    // The card list is only rebuilt when ImportResult changes (or after a commit).
-    // The filtered / searched / sorted list is only rebuilt when the tab, filters,
-    // search text or sort mode change. Keeping the same list instance also stops
-    // <Virtualize> from refreshing (and jumping) on every render.
+    // Caches: the card list is rebuilt only when ImportResult changes.
     private ImportMapItemResult? _cachedForResult;
     private bool _cacheReady;
     private List<GroupCardViewModel>? _cachedCards;
@@ -946,8 +941,7 @@
         NormalizePart(row.SubdItemName));
     }
 
-    // Everything a user might type into the search box: the parsed fields, every raw value
-    // from the Excel row, and any warning / error text.
+    // Everything a user might type into the search box.
     private static string BuildSearchBlob(PreparedItemGroup g)
     {
         var parts = new List<string>();
@@ -1087,8 +1081,6 @@
     }
 
     // Whether more than one distinct subdistributor appears in this import.
-    // Drives both the modal subtitle and whether the per-card Subdistributor
-    // row needs to be shown at all.
     private bool HasMultipleSubdistributors()
     {
         EnsureCache();
@@ -1314,7 +1306,7 @@
         .ToList();
     }
 
-    // ── Stock UOM ─────────────────────────────────────────────────────────
+    // Stock UOM
     private void OnStockUomChosen(PreparedItemGroup group, string? uomName)
     {
         if (string.IsNullOrWhiteSpace(uomName)) return;
@@ -1324,8 +1316,7 @@
         InvalidateCaches(); // the card may move tabs (a warning went away)
     }
 
-    // The Stock UOM picked in the dropdown is only held here until the user presses Confirm,
-    // so the card does not jump to another tab while they are still looking at it.
+    // The Stock UOM picked in the dropdown is only held here until the user presses Confirm.
     private readonly Dictionary<PreparedItemGroup, string?> pendingStockUom = new(ReferenceEqualityComparer.Instance);
 
     private string? PendingStockUom(PreparedItemGroup g) =>
@@ -1340,7 +1331,7 @@
         OnStockUomChosen(g, uom);
     }
 
-    // ── Bulk actions (Warnings tab) ───────────────────────────────────────
+    // Bulk actions (Warnings tab)
     private string? selectedBulkAction;
     private const string BulkStockSuggested = "stock-suggested";
     private const string BulkPriceImported = "price-imported";
@@ -1437,7 +1428,7 @@
         InvalidateCaches();
     }
 
-    // Resolving a warning never selects an item. Re-opening one (or changing what it depends on) deselects it.
+    // Resolving a warning never selects an item.
     private void DropSelectionIfNotReady(PreparedItemGroup g)
     {
         if (g.StockUomReady && g.PendingPriceDecisions == 0) return;
@@ -1447,7 +1438,7 @@
         if (first != null) SelectedGroupKeys.Remove(BuildGroupKey(first));
     }
 
-    // ── Price decisions ───────────────────────────────────────────────────
+    // Price decisions
     private void OnPriceDecided(PreparedItemGroup group, ImportMapItemRowResult row, PriceChoice choice)
     {
         group.DecidePrice(row.RowNumber, choice);
@@ -1455,8 +1446,7 @@
         InvalidateCaches(); // the card may leave the Warnings tab once nothing is waiting
     }
 
-    // The last look before saving: how many prices will be saved as the file had them, and how many
-    // were replaced by the suggested value.
+    // The last look before saving.
     private string CommitConfirmMessage()
     {
         var groups = GetCards()
@@ -1486,7 +1476,7 @@
             : "(Optional)"
     };
 
-    // ── Selection ─────────────────────────────────────────────────────────
+    // Selection
     private void SetSelected(GroupCardViewModel card, bool isChecked)
     {
         card.Group.Selected = isChecked;
@@ -1532,7 +1522,7 @@
     private int GetSelectedCardCount() =>
     GetCards().Count(c => c.CanSelect && SelectedGroupKeys.Contains(c.Key));
 
-    // ── Commit ────────────────────────────────────────────────────────────
+    // Commit
     private void OpenCommitConfirmModal() => showCommitConfirmModal = true;
     private void CancelCommit() => showCommitConfirmModal = false;
 
@@ -1555,7 +1545,6 @@
             if (OnCommit.HasDelegate) await OnCommit.InvokeAsync(null);
 
             // Anything that was not saved needs a visible reason, so it moves to the Errors tab.
-            // (The service already adds one when a save fails; this covers "never processed".)
             foreach (var g in toCommit.Where(g => !g.IsSaved))
             {
                 if (!GroupHasErrors(g))
@@ -1593,7 +1582,7 @@
         if (OnClose.HasDelegate) await OnClose.InvokeAsync(null);
     }
 
-    // ── Warnings ──────────────────────────────────────────────────────────
+    // Warnings
     private void OnWarningFilterChanged(ChangeEventArgs e)
     {
         selectedWarningFilter = e?.Value?.ToString();
@@ -1601,8 +1590,7 @@
     }
     private void ClearWarningFilter() { selectedWarningFilter = null; selectedBulkAction = null; }
 
-    // Warning text mostly embeds per-row detail (row numbers, UOM, price), so
-    // bucket into categories the same way NormalizeMessageType does for errors.
+    // Warning text mostly embeds per-row detail.
     private static string NormalizeWarningMessageType(string? m)
     {
         var msg = (m ?? string.Empty).Trim().ToLowerInvariant();
@@ -1660,7 +1648,7 @@
     private int GetTotalWarningCount(List<GroupCardViewModel> cards) =>
     cards.Where(c => c.IsWarningOnly).Sum(c => GetGroupWarningRowCount(c.Group, null));
 
-    // ── Error counts ──────────────────────────────────────────────────────
+    // Error counts
     private int GetGroupErrorRowCount(PreparedItemGroup group) => GetGroupErrorRowCount(group, selectedErrorFilter);
 
     private static int GetGroupErrorRowCount(PreparedItemGroup group, string? filterMessageType)
@@ -1692,7 +1680,7 @@
         return affectedRows.Count;
     }
 
-    // ── Error report pop-up ───────────────────────────────────────────────
+    // Error report pop-up
     private void OpenDownloadModal()
     {
         // Pre-select whatever error the user is already filtering by.

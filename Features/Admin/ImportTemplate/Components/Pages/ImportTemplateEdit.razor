@@ -81,14 +81,14 @@
 @code {
     [Parameter] public int? Id { get; set; }
 
-    // Set when the admin arrives from Import Error details ("Fix template"). Used only for the banner and the return link.
+    // Set when the admin arrives from Import Error details ("Fix template").
     [SupplyParameterFromQuery(Name = "fromError")] public int? FromErrorId { get; set; }
     [SupplyParameterFromQuery(Name = "focus")] public string? Focus { get; set; }
 
-    // The batch whose import context (subdistributor and import type) chose this template. Display only.
+    // The batch whose import context (subdistributor and import type) chose this template.
     [SupplyParameterFromQuery(Name = "batch")] public int? BatchId { get; set; }
 
-    // The Excel sheets (by name) that still have rows to fix, separated by |. Display only: it marks the template tabs that read them.
+    // The Excel sheets (by name) that still have rows to fix, separated by |.
     [SupplyParameterFromQuery(Name = "sheets")] public string? Sheets { get; set; }
 
     private List<string> ProblemSheetList => FromErrorId.HasValue && !string.IsNullOrWhiteSpace(Sheets)

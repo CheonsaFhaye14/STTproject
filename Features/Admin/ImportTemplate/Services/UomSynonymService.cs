@@ -9,22 +9,15 @@ namespace STTproject.Features.Admin.ImportTemplate.Services;
 
 public interface IUomSynonymService
 {
-    /// <summary>
-    /// The synonyms an import for this subdistributor uses: its own groups first, then the global ones it inherits
-    /// (minus any group or spelling it opted out of). Throws when they can't be read, so an import stops instead of
-    /// matching units differently than the admin set up.
-    /// </summary>
+    // The synonyms an import for this subdistributor uses.
     Task<UomSynonymMap> GetMapAsync(int? subDistributorId, CancellationToken ct = default);
 
-    /// <summary>
-    /// The groups of one scope for the admin modal (null = global). For a subdistributor it also returns the
-    /// global groups it can inherit and what it has opted out of.
-    /// </summary>
+    // The groups of one scope for the admin modal (null = global).
     Task<UomSynonymScopeDto> GetScopeAsync(int? subDistributorId, CancellationToken ct = default);
 
     Task<UomSynonymSaveResult> SaveScopeAsync(UomSynonymScopeDto dto, int userId, CancellationToken ct = default);
 
-    /// <summary>Subdistributors with their own groups or opt-outs, for the modal's "With changes" list.</summary>
+    // Subdistributors with their own groups or opt-outs, for the modal's "With changes" list.
     Task<List<UomSynonymSubdSummaryDto>> GetSubdSummariesAsync(CancellationToken ct = default);
 }
 
@@ -32,7 +25,7 @@ public sealed class UomSynonymService : IUomSynonymService
 {
     private const string CacheKey = "import:uom-synonyms";
 
-    // Evicted on every save on this server. The expiry only matters when more than one server runs the app.
+    // Evicted on every save on this server.
     private static readonly TimeSpan CacheFor = TimeSpan.FromMinutes(5);
 
     private readonly IDbContextFactory<EntrielContext> _factory;
@@ -51,7 +44,7 @@ public sealed class UomSynonymService : IUomSynonymService
     private sealed record CachedExclusion(int SubDistributorId, int GroupId, int? SynonymId);
     private sealed record CachedData(IReadOnlyList<CachedGroup> Groups, IReadOnlyList<CachedExclusion> Exclusions);
 
-    // ── import side ──────────────────────────────────────────────────
+    // import side
 
     public async Task<UomSynonymMap> GetMapAsync(int? subDistributorId, CancellationToken ct = default)
     {
@@ -117,7 +110,7 @@ public sealed class UomSynonymService : IUomSynonymService
         return data;
     }
 
-    // ── admin modal ──────────────────────────────────────────────────
+    // admin modal
 
     public async Task<UomSynonymScopeDto> GetScopeAsync(int? subDistributorId, CancellationToken ct = default)
     {
@@ -242,8 +235,7 @@ public sealed class UomSynonymService : IUomSynonymService
                                 || deletedGroupIds.Contains(e.UomSynonymGroupId))
                     .ExecuteDeleteAsync(ct);
 
-            // Removals are saved on their own first, so a spelling moved from one group to another
-            // is gone from the old group before the unique index sees it in the new one.
+            // Removals are saved on their own first.
             foreach (var row in existing.Where(e => deletedIds.Contains(e.UomSynonymGroupId)))
             {
                 ctx.UomSynonyms.RemoveRange(row.UomSynonyms.ToList());
@@ -318,8 +310,7 @@ public sealed class UomSynonymService : IUomSynonymService
         return UomSynonymSaveResult.Ok();
     }
 
-    // Replaces the subdistributor's opt-outs with the ones on screen. A spelling is matched by its text within its
-    // global group; anything that no longer exists (deleted meanwhile) is dropped quietly.
+    // Replaces the subdistributor's opt-outs with the ones on screen.
     private static async Task ReplaceExclusionsAsync(
         EntrielContext ctx, int subdId, List<UomSynonymExclusionDto> wanted, int userId, DateTime now, CancellationToken ct)
     {
@@ -360,7 +351,7 @@ public sealed class UomSynonymService : IUomSynonymService
         await ctx.SaveChangesAsync(ct);
     }
 
-    // ── helpers ──────────────────────────────────────────────────────────
+    // helpers
 
     private static void NormalizeDto(UomSynonymScopeDto dto)
     {

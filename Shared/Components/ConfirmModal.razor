@@ -73,7 +73,7 @@
     [Parameter]
     public string? Subtitle { get; set; }
 
-    // Font Awesome class for the header badge icon. Set to null/empty to hide the badge.
+    // Font Awesome class for the header badge icon.
     [Parameter]
     public string? IconClass { get; set; } = "fas fa-upload";
 
@@ -116,7 +116,7 @@
     [Parameter]
     public bool CloseOnOverlayClick { get; set; } = true;
 
-    /// <summary>The action is running: the buttons are disabled and the modal can't be closed.</summary>
+    // The action is running: the buttons are disabled and the modal can't be closed.
     [Parameter]
     public bool Busy { get; set; }
 

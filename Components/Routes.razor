@@ -5,8 +5,7 @@
     <Found Context="routeData">
         <AuthorizeRouteView RouteData="@routeData" DefaultLayout="typeof(STTproject.Shared.Layout.User.UserSideBar)">
             <NotAuthorized>
-                @* Not signed in      -> "/" shows the login form.
-                   Signed in, wrong role -> "/" sends them to their own landing page. *@
+                @* Not signed in -> "/" shows the login form. *@
                 <RedirectToLogin />
             </NotAuthorized>
             <Authorizing>

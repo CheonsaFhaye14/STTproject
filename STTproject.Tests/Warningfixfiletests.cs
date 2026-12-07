@@ -8,7 +8,7 @@ namespace STTproject.Tests.SalesInvoice;
 // The warning report doubles as a fix file: picks are chosen in Excel and read back on re-import.
 public class WarningFixFileTests
 {
-    // ── Pick labels and tokens ───────────────────────────────────────────
+    // Pick labels and tokens
 
     [Fact]
     public void A_customer_label_reads_back_to_its_id()
@@ -62,7 +62,7 @@ public class WarningFixFileTests
             Assert.True(WarningFixFile.IsFixHeader(h), h);
     }
 
-    // ── Report workbook ──────────────────────────────────────────────────
+    // Report workbook
 
     private static ImportSalesInvoiceResult OneSheet(params string[] headers)
     {

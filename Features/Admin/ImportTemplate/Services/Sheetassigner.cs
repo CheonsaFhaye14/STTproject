@@ -2,11 +2,7 @@ using STTproject.Features.Admin.ImportTemplate.DTOs;
 
 namespace STTproject.Features.Admin.ImportTemplate.Services;
 
-/// <summary>
-/// The assignment objective, compared lexicographically:
-/// 1. more required template sheets matched wins;
-/// 2. then the higher total score wins; scores within <see cref="Tolerance"/> are equal.
-/// </summary>
+// The assignment objective, compared lexicographically.
 public readonly record struct AssignmentObjective(int RequiredMatched, double TotalScore)
 {
     public const double Tolerance = 1e-9;
@@ -19,53 +15,41 @@ public readonly record struct AssignmentObjective(int RequiredMatched, double To
     }
 }
 
-/// <summary>Template sheets and worksheets that are tangled together by equally good alternatives. Indexes into the matrix.</summary>
+// Template sheets and worksheets that are tangled together by equally good alternatives.
 public sealed record AmbiguityGroup(IReadOnlyList<int> TemplateSheets, IReadOnlyList<int> Worksheets);
 
 public sealed class AssignmentResult
 {
-    /// <summary>
-    /// Per template sheet: the worksheet index in one optimal assignment, or -1 for none.
-    /// For a template sheet in <see cref="AmbiguousTemplates"/> this is only one of several equally good answers,
-    /// so callers must not read it as a decision.
-    /// </summary>
+    // Per template sheet: the worksheet index in one optimal assignment, or -1 for none.
     public int[] Assigned { get; init; } = Array.Empty<int>();
 
     public AssignmentObjective Objective { get; init; }
 
-    /// <summary>Template sheets whose worksheet differs between equally good assignments (including "none" vs one).</summary>
+    // Template sheets whose worksheet differs between equally good assignments (including "none" vs one).
     public HashSet<int> AmbiguousTemplates { get; init; } = new();
 
-    /// <summary>Per template sheet: every worksheet index it takes in some optimal assignment; -1 means "unmatched".</summary>
+    // Per template sheet: every worksheet index it takes in some optimal assignment; -1 means "unmatched".
     public IReadOnlyList<IReadOnlyCollection<int>> Options { get; init; } = Array.Empty<IReadOnlyCollection<int>>();
 
     public IReadOnlyList<AmbiguityGroup> Groups { get; init; } = Array.Empty<AmbiguityGroup>();
 
-    /// <summary>More optimal assignments than <see cref="SheetAssigner.MaxOptimalSolutions"/>; the options may be incomplete.</summary>
+    // More optimal assignments than SheetAssigner.MaxOptimalSolutions; the options may be incomplete.
     public bool Truncated { get; init; }
 }
 
-/// <summary>
-/// Chooses which worksheet each template sheet reads, as one global decision. Pure: works on a score matrix only.
-/// - Each template sheet gets at most one worksheet; each worksheet is used at most once.
-/// - Any template sheet, required or not, may stay unmatched. A score is never forced.
-/// - Required sheets are maximized before score, so a high-scoring optional match can't displace a required one.
-/// - Every optimal assignment is enumerated, so a tie is reported with all the sheets involved, never broken silently.
-/// Exhaustive search with bounds: fine for the handful of template sheets a template has.
-/// </summary>
+// Chooses which worksheet each template sheet reads, as one global decision.
 public static class SheetAssigner
 {
     public const int MaxOptimalSolutions = 1000;
 
-    /// <param name="scores">[templateSheet, worksheet]; null = not eligible.</param>
-    /// <param name="required">Per template sheet.</param>
+    // [templateSheet, worksheet]; null = not eligible.
     public static AssignmentResult Solve(double?[,] scores, bool[] required)
     {
         var t = scores.GetLength(0);
         var w = scores.GetLength(1);
         if (required.Length != t) throw new ArgumentException("required must have one entry per template sheet.", nameof(required));
 
-        // Eligible worksheets per template sheet, best first, so good solutions are found early and pruning bites.
+        // Eligible worksheets per template sheet, best first.
         var cands = new int[t][];
         for (var i = 0; i < t; i++)
         {
@@ -77,7 +61,7 @@ public static class SheetAssigner
                 .ToArray();
         }
 
-        // ub[i]: the most template sheets i..end could still add, ignoring conflicts. An optimistic bound for pruning.
+        // ub[i]: the most template sheets i..end could still add, ignoring conflicts.
         var ub = new AssignmentObjective[t + 1];
         for (var i = t - 1; i >= 0; i--)
         {
@@ -116,7 +100,7 @@ public static class SheetAssigner
         }
         Find(0, new AssignmentObjective(0, 0));
 
-        // Pass 2: every assignment with the same objective. Where they disagree, the choice is ambiguous.
+        // Pass 2: every assignment with the same objective.
         var options = Enumerable.Range(0, t).Select(_ => new SortedSet<int>()).ToArray();
         var found = 0;
         var truncated = false;
@@ -162,8 +146,7 @@ public static class SheetAssigner
         };
     }
 
-    // Template sheets that share candidate worksheets form one group, so the tester can say
-    // "these sheets and these worksheets are mixed up" instead of listing pairs one by one.
+    // Template sheets that share candidate worksheets form one group.
     private static List<AmbiguityGroup> BuildGroups(int t, int w, HashSet<int> ambiguous, SortedSet<int>[] options)
     {
         var parent = Enumerable.Range(0, t + w).ToArray();
@@ -187,31 +170,31 @@ public static class SheetAssigner
     }
 }
 
-/// <summary>One active template sheet and what the assignment decided for it.</summary>
+// One active template sheet and what the assignment decided for it.
 public sealed class SheetAssignment
 {
     public ImportTemplateSheetEditDto TemplateSheet { get; init; } = default!;
 
-    /// <summary>The worksheet it reads. Null when unmatched, and null when ambiguous (see <see cref="Alternatives"/>).</summary>
+    // The worksheet it reads.
     public WorksheetInspection? Worksheet { get; init; }
     public SheetMatchScore? Score { get; init; }
 
-    /// <summary>Equally good assignments exist, so no worksheet was chosen.</summary>
+    // Equally good assignments exist, so no worksheet was chosen.
     public bool IsAmbiguous { get; init; }
 
-    /// <summary>The worksheets it could take in an equally good assignment. Empty unless ambiguous.</summary>
+    // The worksheets it could take in an equally good assignment.
     public IReadOnlyList<WorksheetInspection> Alternatives { get; init; } = Array.Empty<WorksheetInspection>();
 
-    /// <summary>It can also end up with no worksheet in an equally good assignment.</summary>
+    // It can also end up with no worksheet in an equally good assignment.
     public bool CanBeUnmatched { get; init; }
 }
 
 public sealed class WorkbookAssignment
 {
-    /// <summary>One entry per template sheet that isn't Ignore, in template order, matched or not.</summary>
+    // One entry per template sheet that isn't Ignore, in template order, matched or not.
     public List<SheetAssignment> Sheets { get; } = new();
 
-    /// <summary>Visible worksheets that no template sheet took and that no ambiguity involves.</summary>
+    // Visible worksheets that no template sheet took and that no ambiguity involves.
     public List<WorksheetInspection> Unclaimed { get; } = new();
 
     public IReadOnlyList<AmbiguityGroup> Groups { get; init; } = Array.Empty<AmbiguityGroup>();
@@ -220,10 +203,7 @@ public sealed class WorkbookAssignment
 
 public static class WorkbookAssigner
 {
-    /// <summary>
-    /// Scores every visible worksheet against every active template sheet, then assigns one-to-one.
-    /// Hidden worksheets and Ignore template sheets never enter the matrix. Step 4.4 adds the missing/hidden reporting.
-    /// </summary>
+    // Scores every visible worksheet against every active template sheet, then assigns one-to-one.
     public static WorkbookAssignment Assign(ImportTemplateEditDto template, IReadOnlyList<WorksheetInspection> inspections)
     {
         var visible = inspections.Where(s => s.IsVisible).ToList();

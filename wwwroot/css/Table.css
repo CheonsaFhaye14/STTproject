@@ -1,21 +1,4 @@
-/* ============================================================
-   Table.css — Admin list/table styling
-
-   Palette:
-     --clt-ink:        #211A10  (primary text)
-     --clt-muted:      #8A8A92  (secondary text)
-     --clt-line:       #D8CBB8  (borders / dividers)
-     --clt-surface:    #FAFAF9  (cards / panels)
-     --clt-canvas:     #F6F0E8  (page background)
-     --clt-accent:     #B08D57  (active / primary actions)
-     --clt-accent-soft:#F3E8D6
-     --clt-warn:       #8A6A34  (inactive / deactivate)
-     --clt-warn-soft:  #F4E8D8
-
-   Type:
-     Display / labels: 'Inter', system sans
-     Data / codes:     'IBM Plex Mono', monospace
-   ============================================================ */
+/* Table.css — Admin list/table styling Palette. */
 
 .clt-page {
     --clt-ink: #211a10;
@@ -37,9 +20,7 @@
         box-sizing: border-box;
     }
 
-/* ---------------------------------------------------------- */
-/* Layout                                                       */
-/* ---------------------------------------------------------- */
+/* Layout */
 
 .clt-layout {
     display: flex;
@@ -55,9 +36,7 @@
     gap: 16px;
 }
 
-/* ---------------------------------------------------------- */
-/* Sidebar                                                      */
-/* ---------------------------------------------------------- */
+/* Sidebar */
 .clt-page .clt-page {
     padding: 0;
 }
@@ -243,9 +222,7 @@
         background: var(--clt-warn-soft);
     }
 
-/* ---------------------------------------------------------- */
-/* Table card                                                   */
-/* ---------------------------------------------------------- */
+/* Table card */
 
 .clt-table-card {
     background: var(--clt-surface);
@@ -393,9 +370,7 @@
         padding: 8px 16px;
     }
 
-/* ---------------------------------------------------------- */
-/* Row actions                                                  */
-/* ---------------------------------------------------------- */
+/* Row actions */
 
 .clt-actions {
     display: flex;
@@ -441,9 +416,7 @@
         background: var(--clt-accent-soft);
     }
 
-/* ---------------------------------------------------------- */
-/* Footer / pagination                                          */
-/* ---------------------------------------------------------- */
+/* Footer / pagination */
 
 .clt-footer {
     display: flex;
@@ -484,9 +457,7 @@
         cursor: not-allowed;
     }
 
-/* ---------------------------------------------------------- */
 /* Page header (used by the Users page, kept here for cohesion) */
-/* ---------------------------------------------------------- */
 
 .clt-page-header {
     display: flex;
@@ -606,9 +577,7 @@
     line-height: 1;
 }
 
-/* ---------------------------------------------------------- */
-/* Responsive                                                   */
-/* ---------------------------------------------------------- */
+/* Responsive */
 
 @media (max-width: 900px) {
     .clt-layout {
@@ -628,9 +597,7 @@
     }
 }
 
-/* ---------------------------------------------------------- */
-/* Accessibility: visible keyboard focus                        */
-/* ---------------------------------------------------------- */
+/* Accessibility: visible keyboard focus */
 
 .clt-btn-edit:focus-visible,
 .clt-btn-toggle:focus-visible,
@@ -642,9 +609,7 @@
     outline-offset: 2px;
 }
 
-/* ---------------------------------------------------------- */
-/* Shared Select / AutoComplete components inside filters      */
-/* ---------------------------------------------------------- */
+/* Shared Select / AutoComplete components inside filters */
 
 /* Labels rendered by the components look like .clt-filter-label */
 .clt-filter-group .form-label {
@@ -811,9 +776,7 @@
 }
 
 
-/* ---------------------------------------------------------- */
-/* Import Errors page                                           */
-/* ---------------------------------------------------------- */
+/* Import Errors page */
 
 .ie-header-right {
     display: flex;

@@ -3,11 +3,7 @@ using STTproject.Data;
 
 namespace STTproject.Features.Pricing;
 
-/// <summary>
-/// Price of one subd UOM on a given invoice date, derived from company price history.
-/// ConversionToBase is relative to the company item's stock UOM (stock UOM = 1), so
-/// one unit of this UOM costs StockPrice × ConversionToBase.
-/// </summary>
+// Price of one subd UOM on a given invoice date, derived from company price history.
 public sealed record UomPriceInfo(
     int ItemsUomId,
     int SubdItemId,
@@ -18,26 +14,26 @@ public sealed record UomPriceInfo(
     int? CompanyItemPriceHistoryId,
     string? Issue,
     bool IsFree = false,
-    // The company had no price yet on the invoice date, so the item's earliest price was used (see InvoicePricing).
+    // The company had no price yet on the invoice date.
     bool IsFallbackPrice = false,
     DateOnly? PriceEffectiveDate = null)
 {
-    /// <summary>Kept so existing callers compile: the stock UOM is always 1 now.</summary>
+    // Kept so existing callers compile: the stock UOM is always 1 now.
     public decimal StockConvToBase => 1m;
 
-    /// <summary>Free company items (no stock UOM, never priced) count as priced at ₱0.</summary>
+    // Free company items (no stock UOM, never priced) count as priced at ₱0.
     public bool IsPriced => Issue is null && (IsFree || StockPrice.HasValue);
 
-    /// <summary>Display price of one unit of this UOM.</summary>
+    // Display price of one unit of this UOM.
     public decimal UnitPrice => IsPriced && !IsFree
         ? Math.Round(StockPrice!.Value * ConversionToBase, 2, MidpointRounding.AwayFromZero)
         : 0m;
 
-    /// <summary>Quantity in company stock units (can be fractional: 3 PC = 0.25 CS).</summary>
+    // Quantity in company stock units (can be fractional: 3 PC = 0.25 CS).
     public decimal BaseQuantityFor(int quantity) =>
         Math.Round(Math.Abs(quantity) * ConversionToBase, 6, MidpointRounding.AwayFromZero);
 
-    /// <summary>Line amount, rounded once: |qty| × conversion × stock price. Same rule as sp_RecalculateInvoiceAmounts.</summary>
+    // Line amount, rounded once: |qty| × conversion × stock price.
     public decimal AmountFor(int quantity, bool isCredit)
     {
         if (!IsPriced || IsFree) return 0m;
@@ -48,24 +44,12 @@ public sealed record UomPriceInfo(
     }
 }
 
-/// <summary>A unit that isn't saved yet, priced as if it were (to preview moving invoice lines onto it). Use a negative id.</summary>
+// A unit that isn't saved yet, priced as if it were (to preview moving invoice lines onto it).
 public sealed record VirtualUom(int ItemsUomId, int SubdItemId, string UomName, decimal ConversionToBase);
 
 public static class InvoicePricing
 {
-    /// <summary>
-    /// Prices every UOM (active or not) of the sub distributor's items on the invoice date.
-    /// Key = ItemsUomId. Lines that cannot be priced carry an Issue instead of a price.
-    /// The rules match sp_RecalculateInvoiceAmounts:
-    ///   free company item (no StockUomName, no price, no history) -> priced at ₱0
-    ///   price but no StockUomName, no conversion, no price list -> Issue
-    ///
-    /// No price on or before the invoice date: the item's EARLIEST price is used instead (IsFallbackPrice = true).
-    /// A company item's first price is usually entered after it was already being sold, so invoices dated before
-    /// that first row would otherwise never price. Only when the item has no price row at all (for that price list)
-    /// is it an Issue. Note: sp_RecalculateInvoiceAmounts / fn_CompanyPriceAtDate need the same fallback, or a
-    /// recalculation will undo these prices.
-    /// </summary>
+    // Prices every UOM (active or not) of the sub distributor's items on the invoice date.
     public static async Task<Dictionary<int, UomPriceInfo>> LoadUomPricesAsync(
         EntrielContext context,
         int subDistributorId,
@@ -105,7 +89,7 @@ public static class InvoicePricing
         var companyIds = items.Select(i => i.CompanyItemId).Distinct().ToList();
         var cutoff = invoiceDate.AddDays(1).ToDateTime(TimeOnly.MinValue);   // effective on or before the invoice date
 
-        // Every price row of these items (any date): the dated ones price the invoice, the earliest is the fallback.
+        // Every price row of these items.
         var allHistory = await context.CompanyItemPriceHistories.AsNoTracking()
             .Where(h => companyIds.Contains(h.CompanyItemId))
             .Select(h => new { h.CompanyItemId, h.PriceListType, h.EffectivityDate, h.CompanyItemPriceHistoryId, h.NewPrice })
@@ -114,7 +98,7 @@ public static class InvoicePricing
         // Company items that have ever had a price row (any list, any date): these are never "free".
         var everPriced = allHistory.Select(h => h.CompanyItemId).ToHashSet();
 
-        // Latest row on or before the invoice date per (company item, price list) — same ordering as fn_CompanyPriceAtDate
+        // Latest row on or before the invoice date per.
         var latest = allHistory
             .Where(h => h.EffectivityDate < cutoff)
             .GroupBy(h => (h.CompanyItemId, h.PriceListType))
@@ -124,7 +108,7 @@ public static class InvoicePricing
                       .ThenByDescending(h => h.CompanyItemPriceHistoryId)
                       .First());
 
-        // Earliest row per (company item, price list): used when the invoice is older than the item's first price.
+        // Earliest row per (company item, price list).
         var earliest = allHistory
             .GroupBy(h => (h.CompanyItemId, h.PriceListType))
             .ToDictionary(

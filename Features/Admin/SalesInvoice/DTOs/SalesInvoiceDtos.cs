@@ -1,6 +1,6 @@
 namespace STTproject.Features.Admin.SalesInvoice.DTOs;
 
-// ─── View / List ────────────────────────────────────────────────────────────
+// View / List
 
 public sealed class SalesInvoiceListRow
 {
@@ -54,7 +54,7 @@ public sealed class SalesInvoiceItemDto
     public decimal UnitPrice { get; init; }
 }
 
-// ─── Add ────────────────────────────────────────────────────────────────────
+// Add
 
 public sealed class CreateSalesInvoiceDto
 {
@@ -75,7 +75,7 @@ public sealed class CreateSalesInvoiceItemDto
     public decimal Amount { get; set; }
 }
 
-// ─── Edit ───────────────────────────────────────────────────────────────────
+// Edit
 
 public sealed class UpdateSalesInvoiceDto
 {
@@ -91,7 +91,7 @@ public sealed class UpdateSalesInvoiceDto
 
 public sealed class UpdateSalesInvoiceItemDto
 {
-    /// <summary>0 for new items, existing ID for items to update.</summary>
+    // 0 for new items, existing ID for items to update.
     public int SalesInvoiceItemId { get; set; }
     public int SubdItemId { get; set; }
     public int ItemsUomId { get; set; }
@@ -99,7 +99,7 @@ public sealed class UpdateSalesInvoiceItemDto
     public decimal Amount { get; set; }
 }
 
-// ─── Dropdown helpers ────────────────────────────────────────────────────────
+// Dropdown helpers
 
 public sealed class SalesInvoiceCustomerDropdownItem
 {
@@ -135,7 +135,7 @@ public sealed class SalesInvoiceItemDropdownItem
     public string ItemName { get; set; } = string.Empty;
 }
 
-// ─── Operation results ───────────────────────────────────────────────────────
+// Operation results
 
 public sealed class SalesInvoiceResult
 {
@@ -167,7 +167,7 @@ public sealed class SalesInvoiceSubDistributorDropdownItem
 
 public record BatchDeleteResult(bool IsDeleted, int DeletedCount, string? ErrorMessage = null);
 
-// ─── Deleted invoices (archive) ──────────────────────────────────────────────
+// Deleted invoices (archive)
 public sealed class DeletedBatchRaw
 {
     public int DeletionBatchId { get; set; }
@@ -241,7 +241,7 @@ public sealed class DeletedInvoiceDetailRow
 
 public record RestoreBatchResult(bool IsRestored, int RestoredCount, string? ErrorMessage = null);
 
-// ─── Recalculate amounts ─────────────────────────────────────────────────────
+// Recalculate amounts
 
 public sealed class RecalcRunSummary
 {

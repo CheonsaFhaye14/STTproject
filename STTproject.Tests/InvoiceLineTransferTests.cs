@@ -9,7 +9,7 @@ public class InvoiceLineTransferTests
 {
     private const decimal PerPiece = 0.0833333333m;   // 1 PC of a 12-piece case, as saved
 
-    // ── Quantity ─────────────────────────────────────────────────────────
+    // Quantity
 
     [Theory]
     [InlineData(2, 12, 1, 24)]          // 2 BOX(12) → 24 PC(1)
@@ -52,7 +52,7 @@ public class InvoiceLineTransferTests
         Assert.Null(InvoiceLineTransferService.ConvertQuantity(4, 12m, null));
     }
 
-    // ── Line plan ────────────────────────────────────────────────────────
+    // Line plan
 
     private static UomPriceInfo Target(decimal conversion, decimal? stockPrice = 120m, string? issue = null, bool free = false) =>
         new(9, 5, "ITEM1", "PC", conversion, stockPrice, 77, issue, IsFree: free);
@@ -100,7 +100,7 @@ public class InvoiceLineTransferTests
         Assert.StartsWith("Would be 0.4167 PC;", p.BlockedReason);
     }
 
-    // ── Preview text and suggestions ─────────────────────────────────────
+    // Preview text and suggestions
 
     [Theory]
     [InlineData(12, 1, "qty ×12")]
@@ -140,7 +140,7 @@ public class InvoiceLineTransferTests
         Assert.Equal(6, InvoiceLineTransferService.SuggestTarget(from, targets));
     }
 
-    // ── Plain-language sizes ─────────────────────────────────────────────
+    // Plain-language sizes
 
     [Theory]
     [InlineData(1, "CS", "1 CS")]
@@ -186,7 +186,7 @@ public class InvoiceLineTransferTests
     public void Only_similar_names_are_suggested(string a, string b, bool similar) =>
         Assert.Equal(similar, InvoiceLineTransferService.NameSimilarity(a, b) >= 0.3);
 
-    // ── The unit card's state (what the move dialog asks) ───────────────
+    // The unit card's state (what the move dialog asks)
 
     private static TransferMoveSummary Summary(int toId, int lines, int blocked = 0, int sizeBlocked = 0, int notWhole = 0,
         QuantityMode mode = QuantityMode.KeepStock) =>
@@ -220,12 +220,12 @@ public class InvoiceLineTransferTests
         Assert.Equal(STTproject.Features.User.MapItem.Components.Modals.UnitMoveCard.UnitState.Checking,
             STTproject.Features.User.MapItem.Components.Modals.UnitMoveCard.StateOf(NewCase, null, Summary(99, 12)));
 
-    // ── Keeping the numbers on the invoices (the old conversion was wrong) ──
+    // Keeping the numbers on the invoices (the old conversion was wrong)
 
     [Fact]
     public void Keeping_the_numbers_moves_a_line_that_wouldnt_be_whole()
     {
-        // 1 PC (1/12 PK) into a 1 PK unit: blocked when keeping the stock amount, moved as 1 when keeping the numbers.
+        // 1 PC (1/12 PK) into a 1 PK unit.
         Assert.True(InvoiceLineTransferService.PlanLine(1, PerPiece, Target(1m), false, false).IsBlocked);
 
         var p = InvoiceLineTransferService.PlanLine(1, PerPiece, Target(1m), false, false, QuantityMode.KeepEntered);

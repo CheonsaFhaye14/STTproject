@@ -174,7 +174,7 @@ public sealed class ImportTemplateService : IImportTemplateService
         if (scopeError is not null)
             return ImportTemplateSaveResult.Fail(scopeError);
 
-        // Several active templates may share a scope; they only need different names so they can be told apart.
+        // Several active templates may share a scope.
         var templateName = await ResolveTemplateNameAsync(
             ctx, dto.ImportType, dto.SubDistributorId, dto.Principal, dto.TemplateName, dto.ImportTemplateId, ct);
 
@@ -413,7 +413,7 @@ public sealed class ImportTemplateService : IImportTemplateService
             .ToListAsync(ct);
     }
 
-    // ── helpers ──────────────────────────────────────────────────────────
+    // helpers
 
     private static void NormalizeDto(ImportTemplateEditDto dto)
     {
@@ -436,7 +436,7 @@ public sealed class ImportTemplateService : IImportTemplateService
                 c.OptionsJson = string.IsNullOrWhiteSpace(c.OptionsJson) ? null : c.OptionsJson.Trim();
                 if (string.IsNullOrWhiteSpace(c.RuleType)) c.RuleType = ColumnRuleTypes.Direct;
 
-                // Aliases: trimmed, blanks dropped, kept in the order given. Repeats are left for the validator to report.
+                // Aliases: trimmed, blanks dropped, kept in the order given.
                 c.Aliases ??= new();
                 foreach (var a in c.Aliases) a.AliasText = a.AliasText?.Trim() ?? string.Empty;
                 c.Aliases.RemoveAll(a => a.AliasText.Length == 0);
@@ -475,7 +475,7 @@ public sealed class ImportTemplateService : IImportTemplateService
         }
     }
 
-    //Updates rows that already exist (keeping their ids, so past imports stay linked) and adds new ones.
+    // Updates rows that already exist (keeping their ids, so past imports stay linked) and adds new ones.
     private static void UpsertSheets(EntrielContext ctx, TemplateEntity entity, ImportTemplateEditDto dto)
     {
         for (int si = 0; si < dto.Sheets.Count; si++)
@@ -528,8 +528,7 @@ public sealed class ImportTemplateService : IImportTemplateService
         }
     }
 
-    // Makes the column's alias rows match the DTO: existing rows keep their ids, new ones are added,
-    // rows no longer listed are deleted. The cleaning rule is not stored per alias; it belongs to the parent.
+    // Makes the column's alias rows match the DTO.
     private static void SyncAliases(EntrielContext ctx, ColumnEntity col, List<ImportTemplateAliasEditDto> wanted)
     {
         var keepIds = wanted.Where(a => a.ImportTemplateColumnAliasId != 0)
@@ -595,7 +594,7 @@ public sealed class ImportTemplateService : IImportTemplateService
         return exists ? null : "The selected subdistributor was not found or is inactive.";
     }
 
-    // Two active templates in the same scope can't share a name. Scope alone is no longer a conflict.
+    // Two active templates in the same scope can't share a name.
     private static Task<bool> HasActiveNameConflictAsync(
         EntrielContext ctx, string importType, int? subDistributorId, string? principal,
         string templateName, int excludeId, CancellationToken ct)
@@ -612,7 +611,6 @@ public sealed class ImportTemplateService : IImportTemplateService
 
 
     // A typed name is used as is (the conflict check handles clashes).
-    // A blank name gets a generated one, with " (2)", " (3)" ... added so it never repeats a template already in this scope.
     private static async Task<string> ResolveTemplateNameAsync(
         EntrielContext ctx, string importType, int? subDistributorId, string? principal,
         string? requested, int excludeId, CancellationToken ct)

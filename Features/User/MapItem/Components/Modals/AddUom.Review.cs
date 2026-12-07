@@ -14,9 +14,7 @@ public partial class AddUom
         new(StringComparer.Ordinal) { "uom", "customUom", "conversion" };
 
     private bool hasTriedSave;
-    private UomReviewPanel? reviewPanel;
     private IJSObjectReference? reviewJs;
-    private Dictionary<string, UomMessageSeverity> cellStates = new(StringComparer.Ordinal);
 
     private IReadOnlyList<UomMessage> BuildMessages()
     {
@@ -25,14 +23,6 @@ public partial class AddUom
         for (var i = 0; i < rows.Count; i++) rowOrder[rows[i].Name] = i;
 
         var messages = new List<UomMessage>();
-        var states = new Dictionary<string, UomMessageSeverity>(StringComparer.Ordinal);
-
-        void Mark(string? row, string? field, UomMessageSeverity severity)
-        {
-            if (row is null || field is null || severity == UomMessageSeverity.Note) return;
-            var key = CellKey(row, field);
-            if (!states.TryGetValue(key, out var existing) || severity < existing) states[key] = severity;
-        }
 
         void Add(UomMessage message)
         {
@@ -41,7 +31,6 @@ public partial class AddUom
                 message = message with { RowName = null, Field = null, TargetRow = null };
 
             messages.Add(message);
-            Mark(message.RowName, message.Field, message.Severity);
         }
 
         // Errors
@@ -110,8 +99,6 @@ public partial class AddUom
             }
         }
 
-        cellStates = states;
-
         return messages
             .OrderBy(m => (int)m.Severity)
             .ThenBy(m => m.JumpRow is not null && rowOrder.TryGetValue(m.JumpRow, out var index) ? index : -1)
@@ -136,13 +123,6 @@ public partial class AddUom
         return new UomMessage(key, UomMessageSeverity.Error, text);
     }
 
-    private static string CellKey(string row, string field) => $"{row.ToUpperInvariant()}|{field}";
-
-    private string? GetCellClass(UomRow row, string column) =>
-        cellStates.TryGetValue(CellKey(row.Name, column), out var severity)
-            ? severity == UomMessageSeverity.Error ? "cell-error" : "cell-warn"
-            : null;
-
     private Dictionary<string, string> BuildFinalErrors()
     {
         var errors = AddUomValidator.ValidateFinalUomEntries(workingUomEntries, conversionRequired: StockUomRequired);
@@ -166,10 +146,7 @@ public partial class AddUom
         return errors;
     }
 
-    /// <summary>
-    /// "Same conversion" errors caused only by the stock UOM row (always 1) are dropped: a unit the same conversion as the
-    /// stock UOM gets the "same size" warning instead, so adding the stock UOM row never blocks saving.
-    /// </summary>
+    // "Same conversion" errors caused only by the stock UOM row.
     private void DropStockDuplicateErrors(Dictionary<string, string> errors)
     {
         if (StockEntryName is not { } stock) return;
@@ -221,7 +198,6 @@ public partial class AddUom
     {
         var messages = BuildMessages();
 
-        reviewPanel?.Open();
         await InvokeAsync(StateHasChanged);
 
         await InvokeReviewJsAsync("flash", ReviewPanelId, "uom-flash-panel");

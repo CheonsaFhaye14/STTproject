@@ -4,7 +4,7 @@ namespace STTproject.Features.Admin.SalesInvoice.Validators;
 
 public static class SalesInvoiceValidator
 {
-    // ─── Field keys ─────────────────────────────────────────────────────────
+    // Field keys
 
     public static class Fields
     {
@@ -18,7 +18,7 @@ public static class SalesInvoiceValidator
 
     public static readonly string[] ValidOrderTypes = { "Credit", "Invoice" };
 
-    // ─── Create ─────────────────────────────────────────────────────────────
+    // Create
 
     public static Dictionary<string, string> ValidateCreate(CreateSalesInvoiceDto dto)
     {
@@ -30,7 +30,7 @@ public static class SalesInvoiceValidator
             errors); return errors;
     }
 
-    // ─── Update ─────────────────────────────────────────────────────────────
+    // Update
 
     public static Dictionary<string, string> ValidateUpdate(UpdateSalesInvoiceDto dto)
     {
@@ -46,7 +46,7 @@ public static class SalesInvoiceValidator
             errors); return errors;
     }
 
-    // ─── Shared header validation ────────────────────────────────────────────
+    // Shared header validation
 
     private static void ValidateHeader(string invoiceCode, DateOnly invoiceDate, int customerId, int subDistributorId, string orderType, Dictionary<string, string> errors)
     {
@@ -72,7 +72,7 @@ public static class SalesInvoiceValidator
             errors[Fields.OrderType] = $"Order type must be one of: {string.Join(", ", ValidOrderTypes)}.";
     }
 
-    // ─── Shared items validation ─────────────────────────────────────────────
+    // Shared items validation
 
     private static void ValidateItems(List<(int SubdItemId, int ItemsUomId, int Quantity, decimal Amount)> items, string orderType, Dictionary<string, string> errors)
     {

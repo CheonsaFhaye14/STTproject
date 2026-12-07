@@ -6,9 +6,7 @@ using STTproject.Features.Admin.Subdistributor.DTOs;
 
 namespace STTproject.Features.Admin.CompanyItem.Services;
 
-// Unified import: one file, no mode selection. The rows and their effectivity dates decide
-// what happens — create items, apply the current price, record history, schedule future
-// prices, and backfill a missing Stock UOM.
+// Unified import: one file, no mode selection.
 public sealed class ImportCompanyItemsService
 {
     private const int MaxHeaderScanRows = 10;
@@ -69,9 +67,7 @@ public sealed class ImportCompanyItemsService
     private sealed record PriceEntry(string? Type, string Label, DateTime Date, decimal Price,
         CompanyItemImportRowResult Row, bool DateWasBlank);
 
-    // ═════════════════════════════════════════════════════════════════════════
-    //  STEPS 1–5 — read, normalize, match, plan, validate. Nothing is saved here.
-    // ═════════════════════════════════════════════════════════════════════════
+    // STEPS 1–5 — read, normalize, match, plan, validate.
     public async Task<CompanyItemImportResult> PrepareFromExcelAsync(
         Stream excelStream, string? principal, CancellationToken ct = default)
     {
@@ -94,8 +90,7 @@ public sealed class ImportCompanyItemsService
             return result;
         }
 
-        // Only the code is needed to find the header. Name, Stock UOM and Principal are required
-        // per item below, and only when the item has to be created.
+        // Only the code is needed to find the header.
         var requiredKeys = new List<string> { "CompanyItem Code" };
         var detection = DetectHeaderRow(worksheet, requiredKeys);
         if (detection.HeaderRowNumber == -1)
@@ -115,7 +110,7 @@ public sealed class ImportCompanyItemsService
         var lastRow = worksheet.LastRowUsed()?.RowNumber() ?? detection.HeaderRowNumber;
         result.OriginalHeaders = detection.AllHeaderColumns.Select(h => h.Header).ToList();
 
-        // ── Step 2: read and normalize ──────────────────────────────────────
+        // Step 2: read and normalize
         var parsed = new List<ParsedRow>();
 
         for (int rowNumber = detection.HeaderRowNumber + 1; rowNumber <= lastRow; rowNumber++)
@@ -159,7 +154,7 @@ public sealed class ImportCompanyItemsService
             parsed.Add(new ParsedRow(rowResult, new RawPrices(Get("Price"), Get("RegionalPrice"), Get("NationalPrice")), filePrincipal));
         }
 
-        // ── Steps 3–5: match, plan, validate — one group per item ───────────
+        // Steps 3–5: match, plan, validate — one group per item
         var groupKeyed = parsed.GroupBy(p =>
             string.IsNullOrWhiteSpace(p.Row.CompanyItemCode)
                 ? "row:" + p.Row.RowNumber
@@ -205,7 +200,7 @@ public sealed class ImportCompanyItemsService
             foreach (var r in rows) r.IsSuccess = r.Issues.Count == 0;
         }
 
-        // ── Step 3: match the existing item ─────────────────────────────────
+        // Step 3: match the existing item
         CompanyItemListDto? item = code.Length > 0
             ? await _companyItemService.GetByItemCodeAsync(code, ct)
             : null;
@@ -217,7 +212,7 @@ public sealed class ImportCompanyItemsService
         var isKcpi = string.Equals((item is null ? items[0].FilePrincipal : itemPrincipal)?.Trim(), Kcpi,
             StringComparison.OrdinalIgnoreCase);
 
-        // ── Row-level checks and price interpretation ───────────────────────
+        // Row-level checks and price interpretation
         foreach (var p in items)
         {
             var r = p.Row;
@@ -312,7 +307,7 @@ public sealed class ImportCompanyItemsService
             return group;
         }
 
-        // ── New item: one consistent set of details ─────────────────────────
+        // New item: one consistent set of details
         static string Norm(string? v) => (v ?? string.Empty).Trim().ToLowerInvariant();
         var today = DateTime.Today;
 
@@ -351,7 +346,7 @@ public sealed class ImportCompanyItemsService
                 first.RowNumber));
         }
 
-        // ── Every price the file wants to record, per price list ────────────
+        // Every price the file wants to record, per price list
         var entries = new List<PriceEntry>();
         foreach (var r in rows)
         {
@@ -385,7 +380,7 @@ public sealed class ImportCompanyItemsService
 
         var distinct = entries.GroupBy(e => (e.Type, e.Date)).Select(g => g.First()).ToList();
 
-        // ── Compare with what is already saved ──────────────────────────────
+        // Compare with what is already saved
         IReadOnlyList<ExistingPriceHistoryRow> history = group.IsNewItem
             ? Array.Empty<ExistingPriceHistoryRow>()
             : await _companyItemService.GetPriceHistoryRowsAsync(item!.CompanyItemId, ct);
@@ -439,7 +434,7 @@ public sealed class ImportCompanyItemsService
 
         if (rows.Any(r => r.Issues.Count > 0)) { Finish(); return group; }
 
-        // ── Step 4: classify what each importable entry will do ─────────────
+        // Step 4: classify what each importable entry will do
         foreach (var typeGroup in importable.GroupBy(e => e.Type))
         {
             var existing = history.Where(h => SameListType(h.PriceListType, typeGroup.Key)).ToList();
@@ -449,8 +444,7 @@ public sealed class ImportCompanyItemsService
                 .DefaultIfEmpty(null)
                 .Max();
 
-            // The live price changes only for the newest non-future entry, and only if it is
-            // newer than everything already applied.
+            // The live price changes only for the newest non-future entry.
             var latestEffective = typeGroup.Where(e => e.Date <= today).OrderByDescending(e => e.Date).FirstOrDefault();
             var current = CurrentPrice(typeGroup.Key);
 
@@ -480,9 +474,7 @@ public sealed class ImportCompanyItemsService
             }
         }
 
-        // Stock UOM: only a blank one is filled in. An existing UOM is never overwritten, because
-        // sub-distributor UOMs may already be mapped against it. This works even when every price
-        // in the file already exists.
+        // Stock UOM: only a blank one is filled in.
         if (item is not null)
         {
             var fileUom = rows.Select(r => r.StockUomName?.Trim() ?? string.Empty).FirstOrDefault(u => u.Length > 0) ?? string.Empty;
@@ -513,10 +505,7 @@ public sealed class ImportCompanyItemsService
         return group;
     }
 
-    // ═════════════════════════════════════════════════════════════════════════
-    //  STEP 6 — commit the selected groups. One transaction per item (inside the
-    //  service calls); a failure in one item never blocks the others.
-    // ═════════════════════════════════════════════════════════════════════════
+    // STEP 6 — commit the selected groups.
     public async Task<CompanyItemCommitSummary> CommitPreparedGroupsAsync(
         IEnumerable<PreparedCompanyItemGroup> groups, int userId, CancellationToken ct = default)
     {
@@ -649,12 +638,9 @@ public sealed class ImportCompanyItemsService
         return parts.Count == 0 ? "No changes." : string.Join(", ", parts) + ".";
     }
 
-    // ═════════════════════════════════════════════════════════════════════════
-    //  Helpers
-    // ═════════════════════════════════════════════════════════════════════════
+    // Helpers
 
-    // US month-first. Excel date cells are read directly and never go through text parsing,
-    // and the server's culture is never used.
+    // US month-first.
     private static readonly string[] EffectivityDateFormats =
     {
         "MM/dd/yyyy HH:mm:ss", "M/d/yyyy H:mm:ss", "M/d/yyyy h:mm:ss tt", "M/d/yyyy h:mm tt", "M/d/yyyy H:mm",
@@ -739,7 +725,7 @@ public sealed class ImportCompanyItemsService
         return $"rows {string.Join(", ", rows.Take(5))} and {rows.Count - 5} more";
     }
 
-    // ── Header detection ────────────────────────────────────────────────────
+    // Header detection
 
     private sealed record HeaderDetectionResult(
         int HeaderRowNumber,

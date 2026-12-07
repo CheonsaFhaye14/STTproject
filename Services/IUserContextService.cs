@@ -12,10 +12,10 @@ public interface IUserContextService
 
 public sealed class UserContextService : IUserContextService
 {
-    /// <summary>Name of the signed/encrypted auth cookie issued by cookie authentication.</summary>
+    // Name of the signed/encrypted auth cookie issued by cookie authentication.
     public const string AuthCookieName = "sttproject_auth";
 
-    // Old plain-text cookies from the previous login system. Kept only so they can be deleted.
+    // Old plain-text cookies from the previous login system.
     public const string UserIdCookieName = "sttproject_userid";
     public const string UsernameCookieName = "sttproject_username";
 
@@ -41,7 +41,7 @@ public sealed class UserContextService : IUserContextService
     public string? Username { get; set; }
     public string? Role { get; set; }
 
-    /// <summary>Removes the old unsigned cookies left over from the previous login system.</summary>
+    // Removes the old unsigned cookies left over from the previous login system.
     public static void DeleteLegacyCookies(HttpContext httpContext)
     {
         var options = new CookieOptions

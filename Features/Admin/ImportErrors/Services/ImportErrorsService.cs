@@ -6,13 +6,13 @@ namespace STTproject.Features.Admin.ImportErrors.Services
 {
     public interface IImportErrorsService
     {
-        /// <summary>"All Errors" view: one row per unique ImportError.</summary>
+        // "All Errors" view: one row per unique ImportError.
         Task<(IReadOnlyList<ImportErrorListDto> Items, int Total)> GetPagedErrorsAsync(ImportErrorFilter filter);
 
-        /// <summary>"By Import File" view: one row per ImportBatch that has errors (via ImportErrorBatch).</summary>
+        // "By Import File" view: one row per ImportBatch that has errors (via ImportErrorBatch).
         Task<(IReadOnlyList<ImportBatchListDto> Items, int Total)> GetPagedBatchesAsync(ImportErrorFilter filter);
 
-        /// <summary>Sidebar counts. They follow the search, problem and subdistributor filters, but not the status filter.</summary>
+        // Sidebar counts.
         Task<ImportErrorStatusCounts> GetStatusCountsAsync(ImportErrorFilter filter);
 
         Task<IReadOnlyList<string>> GetErrorTypesAsync();
@@ -20,8 +20,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
 
     public class ImportErrorsService : IImportErrorsService
     {
-        // If AdminCustomerService gets its context another way (a scoped EntrielContext, for example),
-        // change this constructor to match and replace "await using var ctx = ..." accordingly.
+        // If AdminCustomerService gets its context another way.
         private readonly IDbContextFactory<EntrielContext> _factory;
 
         public ImportErrorsService(IDbContextFactory<EntrielContext> factory) => _factory = factory;
@@ -34,7 +33,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             var total = await q.CountAsync();
 
             var asc = f.SortAscending;
-            // Pending errors always come first. The chosen column only orders within the pending group and within the rest.
+            // Pending errors always come first.
             var pendingFirst = q.OrderBy(e => e.Status.ToLower() == ImportErrorPresentation.Pending ? 0 : 1);
             IOrderedQueryable<ImportError> sorted = f.SortColumn switch
             {
@@ -162,7 +161,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
                 .ToListAsync();
         }
 
-        /// <summary>Shared by the By Import File list and the export.</summary>
+        // Shared by the By Import File list and the export.
         internal static IQueryable<ImportBatch> FilteredBatches(EntrielContext ctx, ImportErrorFilter f)
         {
             // Only files that actually produced errors.
@@ -187,7 +186,7 @@ namespace STTproject.Features.Admin.ImportErrors.Services
             return q;
         }
 
-        /// <summary>Midnight of a Philippine calendar date (UTC+8), as UTC.</summary>
+        // Midnight of a Philippine calendar date (UTC+8), as UTC.
         private static DateTime PhDateToUtc(DateTime phDate) =>
             DateTime.SpecifyKind(phDate.Date, DateTimeKind.Unspecified).AddHours(-8);
 

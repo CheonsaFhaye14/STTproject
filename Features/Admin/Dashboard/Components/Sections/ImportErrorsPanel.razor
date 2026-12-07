@@ -9,7 +9,7 @@
 }
 
 <section class="panel p-err">
-    @* ================= LEFT: batches ================= *@
+    @* LEFT: batches *@
     <div class="card pcard">
         <div class="pcard-head">
             <div class="head-text">
@@ -77,7 +77,7 @@
                                Label="batches" PageChanged="GoToPage" />
                 </div>
 
-                @* ================= RIGHT: all errors, or the selected file ================= *@
+                @* RIGHT: all errors, or the selected file *@
                 <div class="card pcard">
                     <div class="pcard-head">
                         <div class="head-text">
@@ -185,12 +185,10 @@
     private const string ErrorTrackingUrl = "/admin/import-errors";
     private static string BatchErrorsUrl(int batchId) => $"/admin/import-errors/files/{batchId}";
 
-    // Optional one-line explanations shown next to each error type. Key = ImportError.ErrorType.
-    // Add your real ErrorType values here; types without an entry just show their name.
+    // Optional one-line explanations shown next to each error type.
     private static readonly Dictionary<string, string> TypeDescriptions = new(StringComparer.OrdinalIgnoreCase)
     {
-        // ["InvoiceInconsistent"] = "Rows of one invoice disagree (e.g. different dates)",
-        // ["InvoiceHeaderInvalid"] = "Invoice number, date or customer can't be read",
+        // ["InvoiceInconsistent"] = "Rows of one invoice disagree.
     };
 
     private static string Describe(string type) => TypeDescriptions.GetValueOrDefault(type) ?? string.Empty;

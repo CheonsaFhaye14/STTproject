@@ -2,11 +2,7 @@ using Microsoft.AspNetCore.Components;
 
 namespace STTproject.Features.User.Home.Components.Sections
 {
-    /// <summary>
-    /// Order type dropdown (All / Invoice / Credit) built on the shared Select.
-    /// Empty value = all order types (the placeholder).
-    /// Give it a @key from the parent's filterResetKey so "Clear filters" resets it.
-    /// </summary>
+    // Order type dropdown (All / Invoice / Credit) built on the shared Select.
     public partial class OrderTypeFilter
     {
         public sealed record OrderTypeOption(string Value, string Text);

@@ -16,15 +16,7 @@ namespace STTproject.Features.Admin.Dashboard.Services
             _dbContextFactory = dbContextFactory;
         }
 
-        // =====================================================================
-        // SALES
-        // One row per (sub distributor, year, month). Small enough to load once
-        // (≈ subds × months) and filter in memory on the page.
-        // credit  amounts are stored negative, so:
-        //   InvoiceAmount = sum of Invoice lines
-        //   CreditAmount  = -(sum of Credit lines)   → shown as a positive number
-        //   Net           = InvoiceAmount - CreditAmount
-        // =====================================================================
+        // SALES One row per (sub distributor, year, month).
         public async Task<SalesDashboardDto> GetSalesAsync()
         {
             await using var db = _dbContextFactory.CreateDbContext();
@@ -67,8 +59,7 @@ namespace STTproject.Features.Admin.Dashboard.Services
             var amountLookup = amounts.ToDictionary(a => (a.SubDistributorId, a.Year, a.Month));
             var countLookup = counts.ToDictionary(c => (c.SubDistributorId, c.Year, c.Month));
 
-            // Union of both: a month can have invoice headers but no lines (counted, ₱0),
-            // so rows aren't built from the amounts alone.
+            // Union of both: a month can have invoice headers but no lines.
             var months = amountLookup.Keys.Union(countLookup.Keys)
                 .Select(k =>
                 {
@@ -90,16 +81,10 @@ namespace STTproject.Features.Admin.Dashboard.Services
             return new SalesDashboardDto { SubDistributors = subds, Months = months };
         }
 
-        /// <summary>One row of <see cref="SalesAmountsQuery"/>: line amounts of one sub distributor's month.</summary>
+        // One row of SalesAmountsQuery: line amounts of one sub distributor's month.
         internal sealed record SalesAmountRow(int SubDistributorId, int Year, int Month, decimal Invoice, decimal Credit);
 
-        /// <summary>
-        /// Invoice and credit line amounts per (sub distributor, year, month).
-        /// Written as an explicit join with OrderType and Amount in the grouped element, so EF produces a single
-        /// GROUP BY with SUM(CASE …). Reaching OrderType through the SalesInvoice navigation inside the sums made EF
-        /// emit two correlated subqueries per group that re-joined every invoice line (~10 s on 180k invoices).
-        /// SalesDashboardQueryShapeTests guards the shape.
-        /// </summary>
+        // Invoice and credit line amounts per (sub distributor, year, month).
         internal static IQueryable<SalesAmountRow> SalesAmountsQuery(EntrielContext db) =>
             from line in db.SalesInvoiceItems.AsNoTracking()
             join invoice in db.SalesInvoices.AsNoTracking() on line.SalesInvoiceId equals invoice.SalesInvoiceId
@@ -112,13 +97,7 @@ namespace STTproject.Features.Admin.Dashboard.Services
                 g.Sum(x => x.OrderType == OrderTypeCredit ? 0m : x.Amount),
                 g.Sum(x => x.OrderType == OrderTypeCredit ? x.Amount : 0m));
 
-        // =====================================================================
-        // PENDING IMPORT ERRORS
-        // A master ImportError can be seen in several batches (ImportErrorBatch).
-        // Each pending error is counted once, under the latest batch it appeared
-        // in (newest ImportErrorBatch.LastSeenAt). Errors with no ImportErrorBatch
-        // row fall back to ImportError.ImportBatchId.
-        // =====================================================================
+        // PENDING IMPORT ERRORS A master ImportError can be seen in several batches (ImportErrorBatch).
         public async Task<PendingErrorsSummaryDto> GetPendingErrorsAsync()
         {
             await using var db = _dbContextFactory.CreateDbContext();
@@ -199,14 +178,7 @@ namespace STTproject.Features.Admin.Dashboard.Services
             };
         }
 
-        // =====================================================================
-        // PRICE INCREASES (scheduled, not yet applied)
-        // Overdue = effectivity date already passed but AppliedDate still null
-        // (sp_ApplyDuePriceIncrease hasn't picked it up yet).
-        // Sub items affected mirrors sp_SchedulePriceIncrease: active SubdItems
-        // of the company item, limited to sub distributors on the same price
-        // list when the schedule has one.
-        // =====================================================================
+        // Price increases not yet applied. Overdue = effectivity date passed but not applied.
         public async Task<List<PendingPriceIncreaseDto>> GetPendingPriceIncreasesAsync()
         {
             await using var db = _dbContextFactory.CreateDbContext();
@@ -237,9 +209,7 @@ namespace STTproject.Features.Admin.Dashboard.Services
                 .ToListAsync();
         }
 
-        // =====================================================================
         // RECORDS
-        // =====================================================================
         public async Task<RecordsDto> GetRecordsAsync()
         {
             await using var db = _dbContextFactory.CreateDbContext();
@@ -274,10 +244,7 @@ namespace STTproject.Features.Admin.Dashboard.Services
             };
         }
 
-        // =====================================================================
-        // OLD SECTIONS — unchanged. Remove with CustPerSubd,
-        // TotalMonthlyAnnualPrice and SubdItemPerSubd.
-        // =====================================================================
+        // OLD SECTIONS — unchanged.
         public async Task<List<CustomerPerSubdDto>> GetCustomersPerSubdAsync()
         {
             await using var db = _dbContextFactory.CreateDbContext();

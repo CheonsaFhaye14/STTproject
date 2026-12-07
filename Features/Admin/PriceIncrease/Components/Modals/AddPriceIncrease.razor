@@ -15,7 +15,7 @@
         <div class="pc">
             <div class="pc-main">
 
-                @* ───── 1 · Company item (add only) ───── *@
+                @* 1 · Company item (add only) *@
                 @if (!isEdit)
                 {
                     <section class="pc-step">
@@ -62,7 +62,7 @@
                     }
                     else if (isEdit || SelectedCompanyItem is not null)
                     {
-                        @* ───── 2 · Price list (add, dual-priced items) ───── *@
+                        @* 2 · Price list (add, dual-priced items) *@
                         @if (IsDual)
                         {
                             <section class="pc-step">
@@ -94,7 +94,7 @@
                             </section>
                         }
 
-                        @* ───── Change and date ───── *@
+                        @* Change and date *@
                         <section class="pc-step">
                             <h5>@(isEdit ? "Change and date" : IsDual ? "3 · Change and date" : "2 · Change and date")</h5>
                             <div class="pc-grid2">
@@ -164,7 +164,7 @@
                                         </div>
                                     }
 
-                                    @* ───── Effect on sub-items (read-only) ───── *@
+                                    @* Effect on sub-items (read-only) *@
                                     var impact = ImpactRows;
                                     <details class="pc-impact">
                                         <summary>
@@ -223,7 +223,7 @@
                                         }
                                     </div>
 
-                                    @* ───── Right: result + history ───── *@
+                                    @* Right: result + history *@
                                     <aside class="pc-side">
                                         <p class="pc-side-h">Result</p>
                                         @if (!isEdit && SelectedCompanyItem is null)
@@ -319,7 +319,7 @@
     private bool isEdit => PriceIncreaseId.HasValue;
     private int? CurrentUserId => UserContextService.UserId;
 
-    // ---------------- Add mode ----------------
+    // Add mode
     private IReadOnlyList<CompanyItemDropdownItem> CompanyItems { get; set; } = new List<CompanyItemDropdownItem>();
     private IReadOnlyList<string?> Principals { get; set; } = new List<string>();
     private string? Principal { get; set; }
@@ -336,14 +336,14 @@
     private bool IsBlocked => !isEdit && SelectedCompanyItem != null && Structure is PricingStructure.Invalid or
 PricingStructure.Incomplete;
 
-    // ---------------- Shared ----------------
+    // Shared
     private string ChangeMode { get; set; } = ModeAmount;
     private decimal? ChangeValue { get; set; }
     private DateTime? EffectivityDate { get; set; }
     private IReadOnlyList<CompanyItemUomPriceDto> UomPrices { get; set; } = new List<CompanyItemUomPriceDto>();
     private IReadOnlyList<PriceIncreaseTableListDto> ItemHistory { get; set; } = new List<PriceIncreaseTableListDto>();
 
-    // ---------------- Edit mode ----------------
+    // Edit mode
     private PriceIncreaseTableListDto? EditRow { get; set; }
     private string? ViewPriceListType => EditRow?.PriceListType;
     private decimal? ViewOldPrice => EditRow?.OldPrice;
@@ -364,9 +364,9 @@ PricingStructure.Incomplete;
             : $"{EditRow.CompanyItemCode} - {EditRow.CompanyItemName} · {EditRow.PriceListType ?? "Stock price"} · {EditRow.Status}"
         : "Choose an item, the price list, the change and the date.";
 
-    // ---------------- Lists, prices, amounts ----------------
+    // Lists, prices, amounts
 
-    /// <summary>The price lists this change applies to (null = single stock price).</summary>
+    // The price lists this change applies to (null = single stock price).
     private List<string?> Lists
     {
         get
@@ -389,7 +389,7 @@ PricingStructure.Incomplete;
             _ => SelectedCompanyItem?.StockPrice
         };
 
-    /// <summary>The ₱ change for a list, from the amount / percent / new price typed.</summary>
+    // The ₱ change for a list, from the amount / percent / new price typed.
     private decimal? AmountFor(string? list)
     {
         if (ChangeValue is not decimal v) return null;
@@ -427,7 +427,7 @@ PricingStructure.Incomplete;
         ChangeValue = pct;
     }
 
-    // ---------------- Preview ----------------
+    // Preview
 
     private List<CompanyItemUomPriceDto> ImpactRows
     {
@@ -465,7 +465,7 @@ PricingStructure.Incomplete;
 
     private sealed record TimelineItem(DateTime When, string Date, string Price, string Label, string Css);
 
-    /// <summary>The item's history for the first list, with this change placed where its date puts it.</summary>
+    // The item's history for the first list, with this change placed where its date puts it.
     private List<TimelineItem> Timeline
     {
         get
@@ -503,7 +503,7 @@ PricingStructure.Incomplete;
         }
     }
 
-    // ---------------- Formatting / errors ----------------
+    // Formatting / errors
 
     private static string Fmt(decimal? v) => v is decimal d ? $"₱{d:N2}" : "-";
 
@@ -528,7 +528,7 @@ StringComparison.Ordinal))
 + " Delete it?"
         : "Delete this pending price change?";
 
-    // ---------------- Selection ----------------
+    // Selection
 
     private async Task OnCompanyItemSelected(CompanyItemDropdownItem? item)
     {
@@ -578,7 +578,7 @@ StringComparison.Ordinal))
         ShowValidationErrors = false;
     }
 
-    // ---------------- Load ----------------
+    // Load
 
     protected override async Task OnInitializedAsync()
     {
@@ -613,7 +613,7 @@ StringComparison.Ordinal))
         }
     }
 
-    // ---------------- Confirm / submit ----------------
+    // Confirm / submit
 
     private async Task RequestConfirm()
     {

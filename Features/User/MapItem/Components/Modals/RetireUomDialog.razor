@@ -1,5 +1,4 @@
-@* Retire a unit that saved invoices use: move its lines to another active unit of the item and delete it,
-   or deactivate it and keep the invoices as they are. Styles: wwwroot/css/retire-dialog.css *@
+@* Retire a unit that saved invoices use. *@
 @inject InvoiceLineTransferService Transfer
 @inject IUserContextService UserContext
 
@@ -121,16 +120,16 @@
     [Parameter] public bool Show { get; set; }
     [Parameter] public int SubdItemId { get; set; }
     [Parameter] public string UomName { get; set; } = string.Empty;
-    /// <summary>The saved unit (found by id, so a rename not saved yet doesn't matter).</summary>
+    // The saved unit (found by id, so a rename not saved yet doesn't matter).
     [Parameter] public int? ItemsUomId { get; set; }
-    /// <summary>Offered only for an active unit; an inactive one can only be moved and deleted.</summary>
+    // Offered only for an active unit; an inactive one can only be moved and deleted.
     [Parameter] public EventCallback OnDeactivate { get; set; }
-    /// <summary>The unit was moved and deleted (the modal's name for it).</summary>
+    // The unit was moved and deleted (the modal's name for it).
     [Parameter] public EventCallback<string> OnMoved { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
-    /// <summary>Units added in the units window but not saved yet: offered as targets, the move then waits for Update.</summary>
+    // Units added in the units window but not saved yet.
     [Parameter] public IReadOnlyList<NewUnit> NewUnits { get; set; } = Array.Empty<NewUnit>();
-    /// <summary>A move onto a new unit was confirmed: run it on Update (target name, how quantities change).</summary>
+    // A move onto a new unit was confirmed: run it on Update (target name, how quantities change).
     [Parameter] public EventCallback<(string To, QuantityMode Mode)> OnQueued { get; set; }
 
     public sealed record NewUnit(string Name, decimal? Conversion);
@@ -146,7 +145,7 @@
     private List<TransferUomInfo> targets = new();
     private int? targetId;
     private TransferPreview? preview;
-    /// <summary>The answer to "Which was right on the invoices?"; null = not asked yet (keep the stock if that works).</summary>
+    // The answer to "Which was right on the invoices?".
     private QuantityMode? qtyChoice;
     private bool confirming, confirmDeactivate;
     private bool IsNewTarget => targetId is < 0;
@@ -238,10 +237,7 @@
         }
     }
 
-    /// <summary>
-    /// The window's unsaved units as targets (negative ids), priced like their saved siblings:
-    /// the company price per stock unit × conversion.
-    /// </summary>
+    // The window's unsaved units as targets.
     private IEnumerable<TransferUomInfo> NewTargets(TransferItemInfo it, TransferUomInfo from)
     {
         var sibling = it.Uoms.FirstOrDefault(u => u.Price is > 0 && InvoiceLineTransferService.Snap(u.Conversion) is > 0);
@@ -283,13 +279,13 @@
         }
     }
 
-    /// <summary>Always confirm first: where the lines go, how totals change, what gets deleted.</summary>
+    // Always confirm first: where the lines go, how totals change, what gets deleted.
     private void MoveClickedAsync()
     {
         if (CanMove && preview is not null) confirming = true;
     }
 
-    /// <summary>The target is a new unit: hand the move to the units window, to run on Update.</summary>
+    // The target is a new unit: hand the move to the units window, to run on Update.
     private async Task QueueAsync()
     {
         if (To is null || !CanMove) return;

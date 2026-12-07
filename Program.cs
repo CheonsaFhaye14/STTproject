@@ -2,8 +2,6 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.AspNetCore.Components.Server.Circuits;
-using STTproject.Services.Diagnostics;
 using STTproject.Components;
 using STTproject.Data;
 using STTproject.Services;
@@ -32,9 +30,7 @@ builder.Services.AddRazorComponents()
 
 builder.Services.AddHttpContextAccessor();
 
-// =========================
 // AUTHENTICATION (signed + encrypted cookie)
-// =========================
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {
@@ -43,8 +39,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.Cookie.SameSite = SameSiteMode.Lax;
         options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
 
-        // How long a login ticket is valid. With "Remember Me" the cookie itself
-        // also survives a browser restart; without it, it's a session cookie.
+        // How long a login ticket is valid.
         options.ExpireTimeSpan = TimeSpan.FromDays(7);
         options.SlidingExpiration = true;
 
@@ -56,20 +51,11 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 builder.Services.AddAuthorization();
 builder.Services.AddCascadingAuthenticationState();
 
-// The ENTRIEL database runs at compatibility level 120 (SQL Server 2014). Without this, EF Core turns list filters
-// (ids.Contains(x.Id)) into OPENJSON ... WITH ([Value] int '$'), which level 120 rejects ("Incorrect syntax near '$'").
-// Raise the number only after the database's compatibility level is raised.
-// Performance measurement: counts commands and SQL time per page visit, logs slow commands (text only, no parameter values).
-builder.Services.AddSingleton<QueryCounter>();
-builder.Services.AddSingleton<QueryCountingInterceptor>();
-builder.Services.AddScoped<PageMetrics>();
-builder.Services.AddScoped<CircuitHandler, CircuitIdHandler>();
-
-builder.Services.AddDbContextFactory<EntrielContext>((sp, options) =>
+// The ENTRIEL database runs at compatibility level 120 (SQL Server 2014).
+builder.Services.AddDbContextFactory<EntrielContext>(options =>
     options.UseSqlServer(
         builder.Configuration.GetConnectionString("DefaultConnection"),
-        sql => sql.UseCompatibilityLevel(120))
-    .AddInterceptors(sp.GetRequiredService<QueryCountingInterceptor>()));
+        sql => sql.UseCompatibilityLevel(120)));
 
 builder.Services.AddScoped<IHomeService, HomeService>();
 builder.Services.AddScoped<IMapItemService, MapItemService>();
@@ -120,7 +106,7 @@ var app = builder.Build();
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
-    // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
+    // The default HSTS value is 30 days.
     app.UseHsts();
 }
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
@@ -182,8 +168,7 @@ app.MapPost("/login", async (HttpContext httpContext, ILoginService loginService
 
     var authProperties = new AuthenticationProperties
     {
-        // true  -> persistent cookie, survives closing the browser (Remember Me)
-        // false -> session cookie, gone when the browser closes
+        // true -> persistent cookie, survives closing the browser.
         IsPersistent = rememberMe,
         ExpiresUtc = rememberMe ? DateTimeOffset.UtcNow.AddDays(7) : null,
         AllowRefresh = true

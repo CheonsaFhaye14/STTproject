@@ -64,8 +64,7 @@ namespace STTproject.Features.Admin.CompanyItem.DTOs
         public DateTime EffectivityDate { get; set; }
         public DateTime? AppliedDate { get; set; }
 
-        // The stock price entered on create is stored as a history row on this date,
-        // so it covers every invoice before the first price change.
+        // The stock price entered on create is stored as a history row on this date.
         public static readonly DateTime StartingPriceDate = new(2000, 1, 1);
         public bool IsStartingPrice => EffectivityDate.Date == StartingPriceDate;
         public DateTime CreatedDate { get; set; }

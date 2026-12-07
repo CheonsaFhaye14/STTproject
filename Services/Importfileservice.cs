@@ -6,17 +6,7 @@ using STTproject.Data;
 
 namespace STTproject.Services;
 
-/// <summary>
-/// Stores an uploaded file once per distinct content and links the batch to it (ImportBatch.ImportFileId).
-/// Every upload still gets its own ImportBatch; only the physical file and its ImportFile row are shared.
-///
-/// Safety rules:
-///  - nothing is ever deleted or overwritten, and an existing file is reused only if its SHA-256 matches (see ImportFileStore.SaveToPathAsync);
-///  - the file is written BEFORE the ImportFile row exists, so a row never points at a file that was never written;
-///    if the database step then fails, the file is just an unreferenced, hash-named file that the next identical upload reuses;
-///  - two uploads of the same content at the same moment are handled by the unique index on FileHash: the loser reads the winner's row;
-///  - any failure returns null and the caller keeps the old per-batch save, so an upload is never lost because of this feature.
-/// </summary>
+// Stores an uploaded file once per distinct content and links the batch to it.
 public sealed class ImportFileService
 {
     private const int FileNameMax = 255;      // ImportFile.FileName
@@ -33,10 +23,10 @@ public sealed class ImportFileService
         _logger = logger;
     }
 
-    /// <summary>The ImportFile a batch now points at. ReusedExistingFile is true when an identical file was already stored.</summary>
+    // The ImportFile a batch now points at.
     public sealed record AttachResult(int ImportFileId, string FileHash, bool ReusedExistingFile);
 
-    /// <summary>SHA-256 of the whole stream as uppercase hex (64 characters). The stream position is restored.</summary>
+    // SHA-256 of the whole stream as uppercase hex (64 characters).
     public static async Task<string> ComputeHashAsync(Stream source, CancellationToken cancellationToken = default)
     {
         var originalPosition = source.Position;
@@ -51,10 +41,7 @@ public sealed class ImportFileService
         }
     }
 
-    /// <summary>
-    /// Hashes the upload, stores the physical file if it is new, finds or creates its ImportFile row and links the batch to it.
-    /// Returns null if any step failed; nothing has been lost in that case and the caller should save the file the old way.
-    /// </summary>
+    // Stores the uploaded file once (by hash) and links the batch to it.
     public async Task<AttachResult?> StoreAndAttachAsync(
         int importBatchId, string fileName, Stream source, CancellationToken cancellationToken = default)
     {
@@ -69,19 +56,17 @@ public sealed class ImportFileService
             var hash = await ComputeHashAsync(source, cancellationToken);
             var size = source.Length;
 
-            // The path comes from the hash alone, so identical bytes always map to one path. An existing row's path wins, so a
-            // row is never left pointing at a file this upload did not check.
+            // The path comes from the hash alone, so identical bytes always map to one path.
             var existing = await FindByHashAsync(hash, cancellationToken);
             var relativePath = existing?.StoragePath ?? ImportFileStore.RelativePathFor(hash);
 
-            // Always make sure verified bytes are on disk. A file already there is reused only if its SHA-256 matches; a file
-            // that went missing is put back; a mismatching file is never overwritten (null: the caller uses the legacy save).
+            // Always make sure verified bytes are on disk.
             var saved = await _store.SaveToPathAsync(hash, relativePath, source, cancellationToken);
             if (saved is null) return null;
 
             var row = existing ?? await GetOrCreateAsync(hash, fileName, relativePath, size, cancellationToken);
 
-            // Only possible if a concurrent upload registered this hash under a different path: verify (or restore) that path too.
+            // Only possible if a concurrent upload registered this hash under a different path.
             if (!string.Equals(row.StoragePath, relativePath, StringComparison.Ordinal)
                 && await _store.SaveToPathAsync(hash, row.StoragePath, source, cancellationToken) is null)
                 return null;
@@ -116,7 +101,7 @@ public sealed class ImportFileService
         return await context.ImportFiles.AsNoTracking().FirstOrDefaultAsync(f => f.FileHash == hash, cancellationToken);
     }
 
-    // Select-or-insert. UX_ImportFile_FileHash makes the insert fail for the loser of a race; that attempt re-reads and uses the winner's row.
+    // Select-or-insert.
     private async Task<ImportFile> GetOrCreateAsync(
         string hash, string fileName, string relativePath, long size, CancellationToken cancellationToken)
     {
@@ -155,7 +140,7 @@ public sealed class ImportFileService
     private static bool IsUniqueViolation(Exception ex) =>
         ex is DbUpdateException { InnerException: SqlException { Number: 2601 or 2627 } };
 
-    // Plain ADO.NET for the same reason as ImportLogService.NextIdAsync: EF would wrap raw SQL in a subquery, which NEXT VALUE FOR rejects.
+    // Plain ADO.NET for the same reason as ImportLogService.NextIdAsync.
     private static async Task<int> NextIdAsync(EntrielContext context, CancellationToken cancellationToken)
     {
         await context.Database.OpenConnectionAsync(cancellationToken);

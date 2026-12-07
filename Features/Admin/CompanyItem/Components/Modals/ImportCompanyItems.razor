@@ -170,7 +170,7 @@
         await OnClose.InvokeAsync();
     }
 
-    // Must stay identical to GroupKey in ImportCompanyItemsResult.razor (row number of the group's first row).
+    // Must stay identical to GroupKey in ImportCompanyItemsResult.razor.
     private static string GroupKey(PreparedCompanyItemGroup g)
         => (g.Rows.FirstOrDefault()?.RowNumber ?? 0).ToString();
 }

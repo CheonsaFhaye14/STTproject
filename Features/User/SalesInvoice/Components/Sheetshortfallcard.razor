@@ -52,7 +52,7 @@
 @code {
     [Parameter, EditorRequired] public SheetShortfall Shortfall { get; set; } = default!;
 
-    /// <summary>Start open. The results page opens it only when there is a single affected sheet.</summary>
+    // Start open.
     [Parameter] public bool InitiallyExpanded { get; set; }
 
     private bool expanded;

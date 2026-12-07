@@ -1,4 +1,4 @@
-﻿/*OVERLAY / BOX*/
+﻿/* OVERLAY / BOX */
 .modal-overlay {
     position: fixed;
     inset: 0;
@@ -21,7 +21,7 @@
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
 }
 
-/* HEADER*/
+/* HEADER */
 .modal-header {
     display: flex;
     align-items: flex-start;
@@ -78,7 +78,7 @@
         color: #FAFAF9;
     }
 
-/*BODY*/
+/* BODY */
 .modal-body {
     padding: 20px 20px 4px;
     overflow-y: auto;
@@ -101,11 +101,7 @@
     font-size: 13.5px;
 }
 
-/* Optional building blocks for ChildContent passed in from the calling page.
-   Blazor CSS isolation only scopes rules to markup written in THIS .razor file,
-   so if you build the "DETAILS" box / upload dropzone inside the page that
-   uses <ConfirmModal>...</ConfirmModal>, copy these two rule blocks into that
-   page's own .razor.css (or a shared/global stylesheet) so they take effect. */
+/* Optional building blocks for ChildContent passed in from the calling page. */
 .confirm-details-box {
     margin-bottom: 16px;
     padding: 12px 14px;
@@ -159,7 +155,7 @@
         color: #8C8C91;
     }
 
-/*FOOTER*/
+/* FOOTER */
 .modal-footer {
     display: flex;
     align-items: center;
