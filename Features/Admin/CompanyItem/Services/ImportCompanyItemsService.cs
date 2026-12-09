@@ -160,6 +160,12 @@ public sealed class ImportCompanyItemsService
                 ? "row:" + p.Row.RowNumber
                 : p.Row.CompanyItemCode.Trim().ToUpperInvariant());
 
+        // Read every matching item and its price history up front (a few queries instead of two per item).
+        var existingItems = await _companyItemService.GetByItemCodesAsync(
+            parsed.Select(p => p.Row.CompanyItemCode).ToList(), ct);
+        var histories = await _companyItemService.GetPriceHistoryRowsAsync(
+            existingItems.Values.Select(i => i.CompanyItemId).ToList(), ct);
+
         foreach (var itemGroup in groupKeyed)
         {
             var items = itemGroup
@@ -167,7 +173,7 @@ public sealed class ImportCompanyItemsService
                 .ThenBy(p => p.Row.RowNumber)
                 .ToList();
 
-            var group = await PlanGroupAsync(items, principal, ct);
+            var group = PlanGroup(items, principal, existingItems, histories);
 
             foreach (var r in group.Rows)
             {
@@ -187,8 +193,10 @@ public sealed class ImportCompanyItemsService
         return result;
     }
 
-    private async Task<PreparedCompanyItemGroup> PlanGroupAsync(
-        List<ParsedRow> items, string? principal, CancellationToken ct)
+    private static PreparedCompanyItemGroup PlanGroup(
+        List<ParsedRow> items, string? principal,
+        IReadOnlyDictionary<string, CompanyItemListDto> existingItems,
+        IReadOnlyDictionary<int, List<ExistingPriceHistoryRow>> histories)
     {
         var rows = items.Select(i => i.Row).ToList();
         var group = new PreparedCompanyItemGroup(rows) { Selected = false };
@@ -201,9 +209,7 @@ public sealed class ImportCompanyItemsService
         }
 
         // Step 3: match the existing item
-        CompanyItemListDto? item = code.Length > 0
-            ? await _companyItemService.GetByItemCodeAsync(code, ct)
-            : null;
+        CompanyItemListDto? item = code.Length > 0 && existingItems.TryGetValue(code, out var found) ? found : null;
 
         group.IsNewItem = item is null;
         group.ExistingCompanyItemId = item?.CompanyItemId;
@@ -383,7 +389,7 @@ public sealed class ImportCompanyItemsService
         // Compare with what is already saved
         IReadOnlyList<ExistingPriceHistoryRow> history = group.IsNewItem
             ? Array.Empty<ExistingPriceHistoryRow>()
-            : await _companyItemService.GetPriceHistoryRowsAsync(item!.CompanyItemId, ct);
+            : histories.TryGetValue(item!.CompanyItemId, out var saved) ? saved : Array.Empty<ExistingPriceHistoryRow>();
 
         decimal? CurrentPrice(string? type) =>
             item is null ? null
@@ -397,13 +403,7 @@ public sealed class ImportCompanyItemsService
         {
             var label = typeGroup.First().Label;
             var existing = history.Where(h => SameListType(h.PriceListType, typeGroup.Key)).ToList();
-
-            if (existing.Any(h => h.AppliedDate == null))
-            {
-                foreach (var r in typeGroup.Select(e => e.Row).Distinct())
-                    r.Issues.Add($"{label}: this item already has a scheduled price change that has not taken effect yet. Resolve it before importing prices.");
-                continue;
-            }
+            var newForType = new List<PriceEntry>();
 
             foreach (var e in typeGroup)
             {
@@ -427,9 +427,19 @@ public sealed class ImportCompanyItemsService
                 }
                 else
                 {
-                    importable.Add(e);
+                    newForType.Add(e);
                 }
             }
+
+            // Rows that match saved history are fine; only new prices are blocked by a pending change.
+            if (newForType.Count > 0 && existing.Any(h => h.AppliedDate == null))
+            {
+                foreach (var r in newForType.Select(e => e.Row).Distinct())
+                    r.Issues.Add($"{label}: this item already has a scheduled price change that has not taken effect yet. Resolve it before importing prices.");
+                continue;
+            }
+
+            importable.AddRange(newForType);
         }
 
         if (rows.Any(r => r.Issues.Count > 0)) { Finish(); return group; }
@@ -448,9 +458,26 @@ public sealed class ImportCompanyItemsService
             var latestEffective = typeGroup.Where(e => e.Date <= today).OrderByDescending(e => e.Date).FirstOrDefault();
             var current = CurrentPrice(typeGroup.Key);
 
+            // Every saved row is already applied here, so this is the full timeline so far.
+            var timeline = existing.Select(h => (Date: h.EffectivityDate.Date, Price: h.NewPrice)).ToList();
+
             foreach (var e in typeGroup.OrderBy(x => x.Date))
             {
+                decimal? previous = timeline.Where(t => t.Date < e.Date)
+                    .OrderByDescending(t => t.Date)
+                    .Select(t => (decimal?)t.Price)
+                    .FirstOrDefault();
+
+                // A future row with no price change would show as a pending +0.00 increase.
+                if (e.Date > today && previous == e.Price)
+                {
+                    group.Operations.Add(new CompanyItemPlannedOperation(CompanyItemOperationKind.SkipDuplicate,
+                        $"{e.Label} {e.Price:N2} on {e.Date:yyyy-MM-dd} is the same as the price before it; not scheduled.", e.Row.RowNumber));
+                    continue;
+                }
+
                 group.Entries.Add(new HistoricalPriceRow(e.Type, e.Date, e.Price));
+                timeline.Add((e.Date, e.Price));
 
                 if (e.Date > today)
                 {
@@ -495,12 +522,7 @@ public sealed class ImportCompanyItemsService
             }
         }
 
-        if (!group.HasWork)
-        {
-            foreach (var r in rows)
-                r.Issues.Add("Nothing new to import: everything in the file for this item already exists.");
-        }
-
+        // No work = already imported: not an error, the results modal lists it separately.
         Finish();
         return group;
     }
@@ -839,6 +861,10 @@ public sealed class ImportCompanyItemsService
         if (string.IsNullOrWhiteSpace(value)) return string.Empty;
         return Regex.Replace(value.Trim().ToLowerInvariant(), @"[\s\.\#\/\-\,\:\(\)]+", " ").Trim();
     }
+
+    // Which known column a file header is, e.g. "List Price" -> "NationalPrice"; null if unknown.
+    public static string? CanonicalHeader(string? header) =>
+        AliasLookup.TryGetValue(NormalizeHeader(header), out var key) ? key : null;
 
     private static string GetAcceptedAliasesText(string canonicalKey) =>
         RequiredHeaderMap.TryGetValue(canonicalKey, out var required) ? string.Join(", ", required)

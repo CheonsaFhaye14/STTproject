@@ -34,6 +34,9 @@ namespace STTproject.Features.Admin.CompanyItem.Services
             string? priceListType = null, CancellationToken cancellationToken = default);
 
         Task<IReadOnlyList<ExistingPriceHistoryRow>> GetPriceHistoryRowsAsync(int companyItemId, CancellationToken cancellationToken = default);
+        // Batch versions for the import: keyed by trimmed item code (case-insensitive) / company item id.
+        Task<Dictionary<string, CompanyItemListDto>> GetByItemCodesAsync(IReadOnlyCollection<string> itemCodes, CancellationToken cancellationToken = default);
+        Task<Dictionary<int, List<ExistingPriceHistoryRow>>> GetPriceHistoryRowsAsync(IReadOnlyCollection<int> companyItemIds, CancellationToken cancellationToken = default);
         Task<HistoricalPriceApplyResult> ApplyHistoricalPricesAsync(int companyItemId, IReadOnlyList<HistoricalPriceRow> entries, int userId, CancellationToken cancellationToken = default);
         Task<(HistoricalPriceApplyResult Result, int? CompanyItemId)> CreateItemWithHistoricalPricesAsync(
             CompanyItemCreateDto dto, IReadOnlyList<HistoricalPriceRow> entries, int userId, CancellationToken cancellationToken = default);

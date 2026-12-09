@@ -113,7 +113,7 @@
                     <div class="sticky-controls">
 
                         @* Summary stat bar: 5 cards *@
-                        <div class="stat-bar">
+                        <div class="stat-bar" style="@(AllCaughtUp ? "display:none" : null)">
                             <div class="sc">
                                 <div class="sc-label">Total rows</div>
                                 <div class="sc-val">@ImportResult.Rows.Count</div>
@@ -177,7 +177,7 @@
 
                                 @if (onWarnTab && hasWarningCards)
                                 {
-                                    <select aria-label="Filter by warning" @onchange="OnWarningFilterChanged"
+                                    <select class="toolbar-select" aria-label="Filter by warning" @onchange="OnWarningFilterChanged"
                                             value="@(selectedWarningFilter ?? string.Empty)">
                                         <option value="">All warnings (@counts.Warning)</option>
                                         @foreach (var entry in GetDistinctWarningMessages(cards))
@@ -189,7 +189,7 @@
                                 }
                                 else if (groupFilter == GroupFilter.ErrorOnly)
                                 {
-                                    <select aria-label="Filter by error" @onchange="OnErrorFilterChanged"
+                                    <select class="toolbar-select" aria-label="Filter by error" @onchange="OnErrorFilterChanged"
                                             value="@(selectedErrorFilter ?? string.Empty)">
                                         <option value="">All errors (@counts.Error)</option>
                                         @foreach (var entry in GetDistinctErrorMessages(cards))
@@ -198,13 +198,14 @@
                                             <option value="@entry.Message">@display (@entry.Count)</option>
                                         }
                                     </select>
-                                    <button type="button" class="icon-btn" @onclick="HandleDownloadErrorReport"
-                                            aria-label="Download error report" title="Download error report">
-                                        <i class="ti ti-download" aria-hidden="true"></i>
-                                    </button>
+                                    @if (OnDownloadErrorReport.HasDelegate)
+                                    {
+                                        <Button Variant="ButtonVariant.IconAction" OnClick="HandleDownloadErrorReport" Icon="ti ti-download"
+                                                Tooltip="Download error report" />
+                                    }
                                 }
 
-                                <select aria-label="Sort results" @onchange="OnSortChanged" value="@sortMode">
+                                <select class="toolbar-select sort-select" aria-label="Sort results" @onchange="OnSortChanged" value="@sortMode">
                                     <option value="@ItemSortMode.RowAscending">Row order</option>
                                     <option value="@ItemSortMode.ItemCode">Item code</option>
                                     <option value="@ItemSortMode.ItemName">Item name</option>
@@ -220,7 +221,7 @@
                                                disabled="@(tabSelectable == 0)" @onchange="(e) => HandleSelectAllChanged(e, onWarnTab)" />
                                         <span>Select all ready</span>
                                     </label>
-                                    <span class="rp-muted">@tabSelected / @tabSelectable selected</span>
+                                    <span class="rp-muted">@tabSelected selected</span>
                                 </div>
                             }
                         }
@@ -250,8 +251,30 @@
                         <p class="hint-text">Fix the issues in your file and re-upload to continue.</p>
                     }
 
-                    @* Pure success (no cards, no global issues) *@
-                    @if (cards.Count == 0 && !globalIssues.Any())
+                    @if (AllCaughtUp)
+                    {
+                        var caughtCount = GetAlreadyImported().Count;
+                        var caughtRows = GetAlreadyImported().Sum(c => c.Group.Rows.Count);
+                        <div class="caught-up">
+                            <div class="cu-docs" aria-hidden="true">
+                                <div class="cu-doc cu-d1"></div><div class="cu-doc cu-d2"></div><div class="cu-doc cu-d3"></div>
+                                <div class="cu-seal"><i class="ti ti-check"></i></div>
+                            </div>
+                            <div>
+                                <div class="cu-title">You're all caught up</div>
+                                <div class="cu-sub">
+                                    All @caughtCount.ToString("N0") company item@(caughtCount == 1 ? "" : "s")
+                                    (@caughtRows.ToString("N0") row@(caughtRows == 1 ? "" : "s"))
+                                    @(caughtCount == 1 ? "is" : "are") already saved. Nothing to commit.
+                                </div>
+                                <div class="cu-tip">
+                                    <i class="ti ti-bulb" aria-hidden="true"></i>
+                                    Expected new prices? Check that you picked the latest file.
+                                </div>
+                            </div>
+                        </div>
+                    }
+                    else if (cards.Count == 0 && !globalIssues.Any())
                     {
                         <div class="success-banner">
                             <div class="success-banner-icon">
@@ -283,13 +306,15 @@
                                         var showRegionalCol = groupRows.Any(r => r.StockPriceRegional.HasValue);
                                         var showNationalCol = groupRows.Any(r => r.StockPriceNational.HasValue);
                                         var changeOps = ChangeOps(card.Group);
-                                        var skipOps = SkipOps(card.Group);
+                                        var orderedRows = OrderedRows(groupRows);
+                                        var skippedRows = orderedRows.Where(r => IsSkippedRow(card.Group, r)).ToList();
+                                        var showSkipped = shownSkippedCards.Contains(groupKey);
                                     }
 
-                                    <div class="icard @(isWarn ? "is-warn" : card.IsUpToDate ? "is-up" : "is-ok")">
+                                    <div class="icard @(isWarn ? "is-warn" : "is-ok")">
 
                                         @* Header: checkbox · icon · code + name + chips · badge · chevron *@
-                                        <div class="ich @(isExpanded ? "open" : "")" @onclick="() => ToggleExpand(groupKey)">
+                                        <div class="ich @(isWarn ? "ich-warn" : "ich-ok") @(isExpanded ? "open" : "")" @onclick="() => ToggleExpand(groupKey)">
                                             <div class="ich-left">
                                                 @if (card.CanSelect)
                                                 {
@@ -299,8 +324,8 @@
                                                                aria-label="Select item" />
                                                     </span>
                                                 }
-                                                <div class="iicon">
-                                                    <i class="ti ti-box" aria-hidden="true"></i>
+                                                <div class="iicon @(isWarn ? "iicon-warn" : "iicon-ok")">
+                                                    <i class="ti @(isWarn ? "ti-alert-triangle" : "ti-package")" aria-hidden="true"></i>
                                                 </div>
                                                 <div class="ich-title">
                                                     <div class="inv-num">
@@ -320,13 +345,6 @@
                                                     <span class="badge badge-saved">
                                                         <i class="ti ti-circle-check" aria-hidden="true"></i>
                                                         Saved
-                                                    </span>
-                                                }
-                                                else if (card.IsUpToDate)
-                                                {
-                                                    <span class="badge badge-up">
-                                                        <i class="ti ti-circle-check" aria-hidden="true"></i>
-                                                        Up to date
                                                     </span>
                                                 }
                                                 else if (isWarn)
@@ -387,22 +405,6 @@
                                                     </div>
                                                 }
 
-                                                @if (skipOps.Count > 0)
-                                                {
-                                                    <div class="ops">
-                                                        <i class="ti ti-player-skip-forward" aria-hidden="true"></i>
-                                                        <div>
-                                                            <b>Already saved, will be skipped:</b>
-                                                            <ul>
-                                                                @foreach (var op in skipOps)
-                                                                {
-                                                                    <li>@op.Description</li>
-                                                                }
-                                                            </ul>
-                                                        </div>
-                                                    </div>
-                                                }
-
                                                 <div class="cust-meta">
                                                     <div>
                                                         <span class="cust-meta-label">Principal</span>
@@ -450,11 +452,13 @@
                                                         }
                                                     </div>
 
+                                                    @if (showSkipped || skippedRows.Count < orderedRows.Count)
+                                                    {
                                                     <div class="itbl-wrap">
                                                         <table class="itbl">
                                                             <thead>
                                                                 <tr>
-                                                                    <th class="c-row">Row</th>
+                                                                    <th>Row</th>
                                                                     <th>Effectivity</th>
                                                                     @if (showStockCol)
                                                                     {
@@ -472,9 +476,11 @@
                                                                 </tr>
                                                             </thead>
                                                             <tbody>
-                                                                @foreach (var hr in OrderedRows(groupRows))
+                                                                @foreach (var hr in orderedRows)
                                                                 {
-                                                                    <tr>
+                                                                    var isSkipped = skippedRows.Contains(hr);
+                                                                    if (isSkipped && !showSkipped) continue;
+                                                                    <tr class="@(isSkipped ? "row-skip" : null)">
                                                                         <td class="mono">@hr.RowNumber</td>
                                                                         <td>@(hr.PriceChangeEffectivityDate?.ToString("yyyy-MM-dd") ?? "Today")</td>
                                                                         @if (showStockCol)
@@ -489,12 +495,22 @@
                                                                         {
                                                                             <td class="r">@(hr.StockPriceNational?.ToString("N2") ?? "—")</td>
                                                                         }
-                                                                        <td>@RowResultText(card.Group, hr)</td>
+                                                                        <td class="wrap">@RowResultText(card.Group, hr)</td>
                                                                     </tr>
                                                                 }
                                                             </tbody>
                                                         </table>
                                                     </div>
+                                                    }
+                                                    @if (skippedRows.Count > 0)
+                                                    {
+                                                        <button type="button" class="skip-toggle" @onclick="() => ToggleSkipped(groupKey)">
+                                                            <i class="ti @(showSkipped ? "ti-chevron-up" : "ti-chevron-down")" aria-hidden="true"></i>
+                                                            @(showSkipped
+                                                                ? "Hide already saved rows"
+                                                                : $"{skippedRows.Count} already saved row{(skippedRows.Count == 1 ? "" : "s")} hidden, will be skipped. Show")
+                                                        </button>
+                                                    }
                                                 </div>
                                             }
 
@@ -524,13 +540,15 @@
                                                 })
                                                 .Where(m => !string.IsNullOrWhiteSpace(m.Message))
                                                 .ToList();
+                                            var isHold = IsHoldOnly(card);
+                                            var isOpen = !collapsedErrorCards.Contains(card.Key);
                                         }
 
-                                        <div class="icard is-er">
-                                            <div class="ich">
+                                        <div class="icard @(isHold ? "is-warn" : "is-er")">
+                                            <div class="ich @(isHold ? "ich-warn" : "ich-er") @(isOpen ? "open" : "")" @onclick="() => ToggleErrorCard(card.Key)">
                                                 <div class="ich-left">
-                                                    <div class="iicon">
-                                                        <i class="ti ti-box-off" aria-hidden="true"></i>
+                                                    <div class="iicon @(isHold ? "iicon-warn" : "iicon-er")">
+                                                        <i class="ti @(isHold ? "ti-player-pause" : "ti-box-off")" aria-hidden="true"></i>
                                                     </div>
                                                     <div class="ich-title">
                                                         <div class="inv-num">
@@ -555,23 +573,54 @@
                                                         </div>
                                                     </div>
                                                     <div class="ich-right">
-                                                        <span class="badge badge-err">
-                                                            <i class="ti ti-alert-triangle" aria-hidden="true"></i>
-                                                            @GetErrorBadgeText(card)
-                                                        </span>
+                                                        @if (isHold)
+                                                        {
+                                                            <span class="badge badge-hold">
+                                                                <i class="ti ti-player-pause" aria-hidden="true"></i>
+                                                                On hold
+                                                            </span>
+                                                        }
+                                                        else
+                                                        {
+                                                            <span class="badge badge-err">
+                                                                <i class="ti ti-alert-triangle" aria-hidden="true"></i>
+                                                                @GetErrorBadgeText(card)
+                                                            </span>
+                                                        }
+                                                        <i class="ti ti-chevron-down chev @(isOpen ? "open" : "")" aria-hidden="true"></i>
                                                     </div>
                                                 </div>
 
-                                                @foreach (var issueGroup in grouped)
+                                                @* On-hold notes always show, so users don't have to click to find out why. *@
+                                                @if (isOpen || isHold)
                                                 {
-                                                    <div class="em">
-                                                        <i class="ti ti-alert-circle" aria-hidden="true"></i>
-                                                        <span class="em-text">@issueGroup.Message</span>
-                                                        @if (issueGroup.RowNumbers.Any())
+                                                    @foreach (var issueGroup in grouped)
+                                                    {
+                                                        var type = NormalizeMessageType(issueGroup.Message);
+                                                        var holdLine = IsHoldMessage(issueGroup.Message);
+                                                        var help = holdLine ? null : CompanyItemImportErrorHelp.For(type);
+                                                        <div class="em @(holdLine ? "em-hold" : "")">
+                                                            <i class="ti @(holdLine ? "ti-info-circle" : "ti-alert-circle")" aria-hidden="true"></i>
+                                                            <span class="em-text">
+                                                                @issueGroup.Message
+                                                                @if (help is not null)
+                                                                {
+                                                                    <span class="help-tip" tabindex="0" aria-label="@($"How to fix: {help}")">
+                                                                        <i class="ti ti-help-circle" aria-hidden="true"></i>
+                                                                        <span class="help-tip-box" role="tooltip"><b>How to fix</b>@help</span>
+                                                                    </span>
+                                                                }
+                                                            </span>
+                                                            @if (issueGroup.RowNumbers.Any())
+                                                            {
+                                                                <span class="em-rows">Row @string.Join(" & ", issueGroup.RowNumbers)</span>
+                                                            }
+                                                        </div>
+                                                        @if (!holdLine && isOpen && issueGroup.RowNumbers.Any())
                                                         {
-                                                            <span class="em-rows">Row @string.Join(" & ", issueGroup.RowNumbers)</span>
+                                                            @FileRowsView(card.Group, issueGroup.RowNumbers, type)
                                                         }
-                                                    </div>
+                                                    }
                                                 }
                                                 <div class="ft ft-er">Can't be selected or committed</div>
                                             </div>
@@ -584,9 +633,44 @@
 
                     @* Modal footer *@
                     <div class="modal-footer-ent">
-                        @if (ImportResult != null && GetSelectedCount() > 0)
+                        @if (ImportResult != null && GetAlreadyImported() is { Count: > 0 } already)
                         {
-                            <button type="button" class="btn-commit" @onclick="OpenCommitConfirmModal">
+                            <div class="amt-wrap">
+                                <button type="button" class="amt-btn @(showAlreadyImported ? "open" : "")" aria-haspopup="dialog"
+                                        aria-expanded="@showAlreadyImported" @onclick="() => showAlreadyImported = !showAlreadyImported">
+                                    <span class="amt-ico" aria-hidden="true"><i class="ti ti-copy-check"></i></span>
+                                    <span>Already imported (@already.Count.ToString("N0"))</span>
+                                    <i class="ti ti-chevron-up chev @(showAlreadyImported ? "open" : "")" aria-hidden="true"></i>
+                                </button>
+                                @if (showAlreadyImported)
+                                {
+                                    <div class="sc-backdrop" @onclick="() => showAlreadyImported = false"></div>
+                                    <div class="amt-panel amt-panel-sm" role="dialog" aria-label="Already imported">
+                                        <div class="amt-head">
+                                            <span>Already imported</span>
+                                            <span class="amt-head-sub">@already.Count.ToString("N0") item@(already.Count == 1 ? "" : "s") · @already.Sum(c => c.Group.Rows.Count).ToString("N0") rows</span>
+                                        </div>
+                                        <div class="amt-verdict">
+                                            <div class="amt-verdict-sub">Every price in the file for these items is already saved, so they were skipped. Nothing to do.</div>
+                                        </div>
+                                        <div class="amt-mini">
+                                            <div class="amt-mini-row"><span>Items</span><b>@already.Count.ToString("N0")</b></div>
+                                            <div class="amt-mini-row"><span>File rows</span><b>@already.Sum(c => c.Group.Rows.Count).ToString("N0")</b></div>
+                                            @if (EffectivityRange(already) is { } range)
+                                            {
+                                                <div class="amt-mini-row"><span>Effectivity dates</span><b>@range</b></div>
+                                            }
+                                        </div>
+                                        <button type="button" class="amt-more" @onclick="OpenAlreadyImportedList">
+                                            View list <i class="ti ti-arrow-right" aria-hidden="true"></i>
+                                        </button>
+                                    </div>
+                                }
+                            </div>
+                        }
+                        @if (ImportResult != null && !AllCaughtUp && GetCards().Count > 0)
+                        {
+                            <button type="button" class="btn-commit" disabled="@(GetSelectedCount() == 0)" @onclick="OpenCommitConfirmModal">
                                 <i class="ti ti-send" aria-hidden="true"></i>
                                 Commit selected (@GetSelectedCount())
                             </button>
@@ -596,6 +680,159 @@
 
                 </div>
             </div>
+
+            @if (showAlreadyImportedList)
+            {
+                var list = GetAlreadyImported();
+                var shown = FilteredAlreadyImported(list);
+                var sel = selectedAlreadyImported;
+                var selIndex = sel is null ? -1 : shown.IndexOf(sel);
+                <div class="modal-overlay" id="company-items-already-imported">
+                    <div class="modal-box ai-modal">
+                        <div class="modal-header-ent">
+                            <div class="mh-left">
+                                <div class="mh-icon"><i class="ti ti-copy-check" aria-hidden="true"></i></div>
+                                <div>
+                                    <div class="mh-title">Already imported (@list.Count.ToString("N0"))</div>
+                                    <div class="mh-sub">Every price in the file for these items is already saved, so they were skipped. Pick one to check it.</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="ai-body">
+                            <aside class="ai-list">
+                                <div class="ai-filters">
+                                    <div class="search-input-wrap">
+                                        <i class="ti ti-search" aria-hidden="true"></i>
+                                        <input type="text" placeholder="Item code, name or principal..."
+                                               value="@alreadyImportedSearch" @oninput="(e) => alreadyImportedSearch = e.Value?.ToString() ?? string.Empty" />
+                                    </div>
+                                    @{ var principals = AlreadyImportedPrincipals(list); }
+                                    @if (principals.Count > 1)
+                                    {
+                                        <select class="ai-select" aria-label="Principal" @bind="alreadyImportedPrincipal">
+                                            <option value="">All principals</option>
+                                            @foreach (var p in principals)
+                                            {
+                                                <option value="@p">@p</option>
+                                            }
+                                        </select>
+                                    }
+                                </div>
+                                <div class="ai-count">
+                                    @(shown.Count == list.Count ? $"{list.Count:N0} items" : $"{shown.Count:N0} of {list.Count:N0} items")
+                                </div>
+                                <div class="ai-scroll">
+                                    <Virtualize Items="shown" Context="c" ItemSize="58">
+                                        <button type="button" class="ai-row @(ReferenceEquals(c, sel) ? "active" : "")" @onclick="() => selectedAlreadyImported = c">
+                                            <span class="ai-row-top">
+                                                <span class="ai-inv">@c.Row?.CompanyItemCode</span>
+                                                <span class="ai-amt">@(c.Group.Rows.Count == 1 ? "1 row" : $"{c.Group.Rows.Count} rows")</span>
+                                            </span>
+                                            <span class="ai-row-sub">
+                                                <span class="ai-name">@c.Row?.CompanyItemName</span>
+                                            </span>
+                                        </button>
+                                    </Virtualize>
+                                    @if (shown.Count == 0)
+                                    {
+                                        <div class="ai-empty-list">No item matches your search.</div>
+                                    }
+                                </div>
+                            </aside>
+
+                            <section class="ai-detail">
+                                @if (sel?.Row is not { } r)
+                                {
+                                    <div class="ai-empty">
+                                        <i class="ti ti-file-search" aria-hidden="true"></i>
+                                        <div>Pick an item on the left to see its details and file rows.</div>
+                                    </div>
+                                }
+                                else
+                                {
+                                    var selRows = sel.Group.Rows;
+                                    var hasStock = selRows.Any(x => x.StockPrice.HasValue);
+                                    var hasRegional = selRows.Any(x => x.StockPriceRegional.HasValue);
+                                    var hasNational = selRows.Any(x => x.StockPriceNational.HasValue);
+                                    <div class="ai-title">
+                                        <div>
+                                            <div class="ai-title-no">@r.CompanyItemCode</div>
+                                            <div class="ai-title-name">@r.CompanyItemName</div>
+                                        </div>
+                                        <span class="ai-badge ai-badge-ok"><i class="ti ti-circle-check" aria-hidden="true"></i> Already imported</span>
+                                    </div>
+
+                                    <dl class="ai-lead">
+                                        <div><dt>Principal</dt><span class="ai-fill"></span><dd>@(string.IsNullOrWhiteSpace(r.Principal) ? "—" : r.Principal)</dd></div>
+                                        <div><dt>Stock UOM</dt><span class="ai-fill"></span><dd>@(string.IsNullOrWhiteSpace(r.StockUomName) ? "—" : r.StockUomName)</dd></div>
+                                        <div><dt>PPG</dt><span class="ai-fill"></span><dd>@(string.IsNullOrWhiteSpace(r.PPG) ? "—" : r.PPG)</dd></div>
+                                        <div><dt>Category</dt><span class="ai-fill"></span><dd>@(string.IsNullOrWhiteSpace(r.Category) ? "—" : r.Category)</dd></div>
+                                        @if (r.ExistingStockPrice.HasValue)
+                                        {
+                                            <div><dt>Current Stock Price</dt><span class="ai-fill"></span><dd>@r.ExistingStockPrice.Value.ToString("N2")</dd></div>
+                                        }
+                                        @if (r.ExistingStockPriceRegional.HasValue)
+                                        {
+                                            <div><dt>Current Regional Price</dt><span class="ai-fill"></span><dd>@r.ExistingStockPriceRegional.Value.ToString("N2")</dd></div>
+                                        }
+                                        @if (r.ExistingStockPriceNational.HasValue)
+                                        {
+                                            <div><dt>Current National Price</dt><span class="ai-fill"></span><dd>@r.ExistingStockPriceNational.Value.ToString("N2")</dd></div>
+                                        }
+                                        <div><dt>Rows in the file</dt><span class="ai-fill"></span><dd>@string.Join(", ", selRows.Select(x => x.RowNumber).OrderBy(n => n))</dd></div>
+                                    </dl>
+
+                                    <div class="ai-card">
+                                        <div class="ai-card-title">File rows <span class="ai-muted">(@selRows.Count)</span></div>
+                                        <div class="itbl-wrap">
+                                            <table class="itbl">
+                                                <thead>
+                                                    <tr>
+                                                        <th>Row</th>
+                                                        <th>Effectivity</th>
+                                                        @if (hasStock) { <th class="r">Stock Price</th> }
+                                                        @if (hasRegional) { <th class="r">Regional</th> }
+                                                        @if (hasNational) { <th class="r">National</th> }
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @foreach (var hr in OrderedRows(selRows))
+                                                    {
+                                                        <tr>
+                                                            <td class="mono">@hr.RowNumber</td>
+                                                            <td>@(hr.PriceChangeEffectivityDate?.ToString("yyyy-MM-dd") ?? "Today")</td>
+                                                            @if (hasStock) { <td class="r">@(hr.StockPrice?.ToString("N2") ?? "—")</td> }
+                                                            @if (hasRegional) { <td class="r">@(hr.StockPriceRegional?.ToString("N2") ?? "—")</td> }
+                                                            @if (hasNational) { <td class="r">@(hr.StockPriceNational?.ToString("N2") ?? "—")</td> }                                                        </tr>
+                                                    }
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+
+                                    <div class="ai-note">
+                                        <i class="ti ti-info-circle" aria-hidden="true"></i>
+                                        <span>Every price in these rows is already saved or changes nothing, so nothing will be saved again.</span>
+                                    </div>
+                                }
+                            </section>
+                        </div>
+                        <div class="modal-footer-ent ai-footer">
+                            @if (sel is not null && selIndex >= 0)
+                            {
+                                <span class="ai-pos">@((selIndex + 1).ToString("N0")) of @shown.Count.ToString("N0")</span>
+                                <button type="button" class="btn-close-modal" disabled="@(selIndex <= 0)" @onclick="() => selectedAlreadyImported = shown[selIndex - 1]">
+                                    <i class="ti ti-chevron-left" aria-hidden="true"></i> Previous
+                                </button>
+                                <button type="button" class="btn-close-modal" disabled="@(selIndex >= shown.Count - 1)" @onclick="() => selectedAlreadyImported = shown[selIndex + 1]">
+                                    Next <i class="ti ti-chevron-right" aria-hidden="true"></i>
+                                </button>
+                            }
+                            <button type="button" class="btn-close-modal ai-close" @onclick="CloseAlreadyImportedList">Close</button>
+                        </div>
+                    </div>
+                </div>
+            }
         }
 
 <ConfirmModal Show="showCommitConfirmModal" Title="Commit Selected Company Items"
@@ -615,6 +852,13 @@
     private bool hasCommitted;
     private bool showCommitConfirmModal;
     private bool wasShown;
+    private bool showAlreadyImported;
+    private bool showAlreadyImportedList;
+    private string alreadyImportedSearch = string.Empty;
+    private string alreadyImportedPrincipal = string.Empty;
+    private GroupCardViewModel? selectedAlreadyImported;
+    private HashSet<string> collapsedErrorCards = new(StringComparer.OrdinalIgnoreCase);
+    private HashSet<string> shownSkippedCards = new(StringComparer.OrdinalIgnoreCase);
     private int commitSavedCount;
     private int commitFailedCount;
     private string? commitError;
@@ -649,6 +893,7 @@
     private CompanyItemImportResult? _cachedForResult;
     private bool _cacheReady;
     private List<GroupCardViewModel>? _cachedCards;
+    private List<GroupCardViewModel>? _cachedAlreadyImported;
     private List<GroupCardViewModel>? _cachedFilteredCards;
     private string? _cachedFilterKey;
     private List<(string Message, int Count)>? _cachedErrorTypes;
@@ -663,6 +908,7 @@
         if (_cacheReady && ReferenceEquals(_cachedForResult, ImportResult)) return;
 
         _cachedCards = null;
+        _cachedAlreadyImported = null;
         _cachedFilteredCards = null;
         _cachedFilterKey = null;
         _cachedErrorTypes = null;
@@ -679,6 +925,10 @@
         {
             wasShown = true;
             hasCommitted = false;
+            showAlreadyImported = false;
+            CloseAlreadyImportedList();
+            collapsedErrorCards.Clear();
+            shownSkippedCards.Clear();
             commitError = null;
             selectedErrorFilter = null;
             selectedWarningFilter = null;
@@ -694,8 +944,9 @@
                 foreach (var g in ImportResult.PreparedGroups.Where(g => !g.IsSaved))
                     g.Selected = false;
 
-                var anyValid = ImportResult.PreparedGroups.Any(g => g.Issues.Count == 0 && !g.Rows.Any(r => r.Warnings.Count > 0));
-                var anyWarning = ImportResult.PreparedGroups.Any(g => g.Issues.Count == 0 && g.Rows.Any(r => r.Warnings.Count > 0));
+                var pending = ImportResult.PreparedGroups.Where(g => g.Issues.Count == 0 && g.HasWork).ToList();
+                var anyValid = pending.Any(g => !g.Rows.Any(r => r.Warnings.Count > 0));
+                var anyWarning = pending.Any(g => g.Rows.Any(r => r.Warnings.Count > 0));
                 groupFilter = anyValid ? GroupFilter.SuccessOnly
                             : anyWarning ? GroupFilter.WarningOnly
                             : GroupFilter.ErrorOnly;
@@ -746,7 +997,8 @@
             g.Rows.FirstOrDefault(),
             GroupKey(g),
             g.Rows.SelectMany(r => r.Warnings).Distinct().ToList(),
-            BuildSearchBlob(g),
+            // Already-imported items aren't searched from the main tabs, so skip building their text.
+            g.Issues.Count == 0 && !g.HasWork ? string.Empty : BuildSearchBlob(g),
             g.Rows.Count > 0 ? g.Rows.Min(r => r.RowNumber) : int.MaxValue);
 
     private List<GroupCardViewModel> GetCards()
@@ -754,13 +1006,26 @@
         EnsureCache();
         if (_cachedCards != null) return _cachedCards;
 
-        _cachedCards = (ImportResult?.PreparedGroups ?? new List<PreparedCompanyItemGroup>())
+        // Already-imported items are listed from the footer, not as cards (same as the invoice import).
+        var all = (ImportResult?.PreparedGroups ?? new List<PreparedCompanyItemGroup>())
             .Select(BuildCard)
             .OrderBy(c => c.SortRow)
             .ToList();
 
+        _cachedCards = all.Where(c => !c.IsUpToDate).ToList();
+        _cachedAlreadyImported = all.Where(c => c.IsUpToDate).ToList();
+
         return _cachedCards;
     }
+
+    private List<GroupCardViewModel> GetAlreadyImported()
+    {
+        GetCards();
+        return _cachedAlreadyImported!;
+    }
+
+    private bool AllCaughtUp => ImportResult != null && !ImportResult.Issues.Any()
+                                && GetAlreadyImported().Count > 0 && GetCards().Count == 0;
 
     private (int Valid, int Warning, int Error) GetCounts(List<GroupCardViewModel> cards)
     {
@@ -773,7 +1038,7 @@
         {
             if (c.HasErrors) error++;
             else if (c.IsWarningOnly) warning++;
-            else valid++; // up-to-date items are valid too; they just have nothing to commit
+            else valid++;
         }
 
         _counts = (valid, warning, error);
@@ -884,6 +1149,146 @@ selectedErrorFilter)).ToList()
             expandedCards.Add(key);
     }
 
+    // Error cards start open; clicking the header closes them.
+    private void ToggleSkipped(string key)
+    {
+        if (!shownSkippedCards.Remove(key))
+            shownSkippedCards.Add(key);
+    }
+
+    private void ToggleErrorCard(string key)
+    {
+        if (!collapsedErrorCards.Remove(key))
+            collapsedErrorCards.Add(key);
+    }
+
+    private static bool IsHoldMessage(string? message) =>
+        NormalizeMessage(message).StartsWith("on hold", StringComparison.OrdinalIgnoreCase);
+
+    // The item itself is fine; only another row of the same item has an error.
+    private static bool IsHoldOnly(GroupCardViewModel card) =>
+        card.Group.Issues.Count > 0 && card.Group.Issues.All(i => IsHoldMessage(i.Message));
+
+    // Already imported list
+    private void OpenAlreadyImportedList()
+    {
+        showAlreadyImported = false;
+        alreadyImportedSearch = string.Empty;
+        alreadyImportedPrincipal = string.Empty;
+        selectedAlreadyImported = GetAlreadyImported().FirstOrDefault();
+        showAlreadyImportedList = true;
+    }
+
+    private void CloseAlreadyImportedList()
+    {
+        showAlreadyImportedList = false;
+        selectedAlreadyImported = null;
+    }
+
+    private List<GroupCardViewModel> FilteredAlreadyImported(List<GroupCardViewModel> list)
+    {
+        IEnumerable<GroupCardViewModel> q = list;
+        if (!string.IsNullOrWhiteSpace(alreadyImportedPrincipal))
+            q = q.Where(c => string.Equals(c.Row?.Principal, alreadyImportedPrincipal, StringComparison.OrdinalIgnoreCase));
+
+        var term = alreadyImportedSearch.Trim();
+        if (term.Length > 0)
+            q = q.Where(c => (c.Row?.CompanyItemCode ?? "").Contains(term, StringComparison.OrdinalIgnoreCase)
+                          || (c.Row?.CompanyItemName ?? "").Contains(term, StringComparison.OrdinalIgnoreCase)
+                          || (c.Row?.Principal ?? "").Contains(term, StringComparison.OrdinalIgnoreCase));
+        return q.ToList();
+    }
+
+    private static List<string> AlreadyImportedPrincipals(List<GroupCardViewModel> list) =>
+        list.Select(c => c.Row?.Principal?.Trim())
+            .Where(p => !string.IsNullOrEmpty(p))
+            .Select(p => p!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    private static string? EffectivityRange(List<GroupCardViewModel> list)
+    {
+        var dates = list.SelectMany(c => c.Group.Rows)
+            .Where(r => r.PriceChangeEffectivityDate.HasValue)
+            .Select(r => r.PriceChangeEffectivityDate!.Value.Date)
+            .ToList();
+        if (dates.Count == 0) return null;
+        var (from, to) = (dates.Min(), dates.Max());
+        return from == to ? from.ToString("MMM d, yyyy") : $"{from:MMM d, yyyy} – {to:MMM d, yyyy}";
+    }
+
+    // Error cards: the file rows behind an error, with the problem column outlined
+    private static readonly string[] PriceKeys = { "Price", "RegionalPrice", "NationalPrice" };
+
+    private static HashSet<string> BadColumns(string type) => type switch
+    {
+        "Effectivity Date" or "New Item Needs A Current Price" => new() { "EffectivityDate" },
+        "Invalid Price" or "Price Required" or "Price And List Price Both Given" or "KCPI Price Configuration"
+            or "Conflicting Prices In File" or "Conflicts With Price History" => new(PriceKeys),
+        "Principal Mismatch" => new() { "Principal" },
+        "CompanyItem Code Required" => new() { "CompanyItem Code" },
+        "Cannot Create Item (Missing Details)" => new() { "CompanyItem Name", "Stock UOM", "Principal" },
+        "New Item Has Inconsistent Rows" => new() { "Stock UOM", "Principal" },
+        _ => new()
+    };
+
+    private const int FileRowsLimit = 10;
+
+    private RenderFragment FileRowsView(PreparedCompanyItemGroup group, List<int> rowNumbers, string type)
+    {
+        var bad = BadColumns(type);
+        var onlyBlankIsBad = type == "Cannot Create Item (Missing Details)";
+
+        // File headers in file order, keeping only the columns this error is about (plus the always-useful ones).
+        var wanted = new HashSet<string>(PriceKeys) { "EffectivityDate" };
+        wanted.UnionWith(bad);
+        var columns = (ImportResult?.OriginalHeaders ?? new List<string>())
+            .Select(h => (Header: h, Key: ImportCompanyItemsService.CanonicalHeader(h)))
+            .Where(c => c.Key is not null && wanted.Contains(c.Key))
+            .ToList();
+
+        var rows = group.Rows.Where(r => rowNumbers.Contains(r.RowNumber)).OrderBy(r => r.RowNumber).ToList();
+        var visible = rows.Take(FileRowsLimit).ToList();
+
+        string? Raw(CompanyItemImportRowResult r, string header) =>
+            r.RawValues.TryGetValue(header, out var v) && !string.IsNullOrWhiteSpace(v) ? v : null;
+
+        return @<div class="fl">
+            <table class="fl-tbl">
+                <thead>
+                    <tr>
+                        <th class="fl-row">Row</th>
+                        <th>Item code</th>
+                        @foreach (var c in columns)
+                        {
+                            <th class="@(PriceKeys.Contains(c.Key) ? "r" : "")">@c.Header</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in visible)
+                    {
+                        <tr>
+                            <td class="mono fl-row">@r.RowNumber</td>
+                            <td class="mono"><span class="@(bad.Contains("CompanyItem Code") ? "fl-bad" : "")">@(string.IsNullOrWhiteSpace(r.CompanyItemCode) ? "—" : r.CompanyItemCode)</span></td>
+                            @foreach (var c in columns)
+                            {
+                                var value = Raw(r, c.Header);
+                                var isBad = bad.Contains(c.Key!) && (!onlyBlankIsBad || value is null);
+                                <td class="@(PriceKeys.Contains(c.Key) ? "r" : "")"><span class="@(isBad ? "fl-bad" : "")">@(value ?? "—")</span></td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (rows.Count > visible.Count)
+            {
+                <div class="fl-more">Showing @visible.Count of @rows.Count rows.</div>
+            }
+        </div>;
+    }
+
     // Card text: each part is one chip in the card header.
     private List<string> BuildHeaderParts(GroupCardViewModel card)
     {
@@ -932,7 +1337,6 @@ selectedErrorFilter)).ToList()
     {
         if (c.Group.IsSaved) return "Saved";
         if (c.HasErrors) return "Can't be selected or committed";
-        if (c.IsUpToDate) return "Everything in the file is already saved. Nothing to commit";
         if (c.IsWarningOnly) return "Selectable. Selecting won't change its tab";
         return "Ready to select and commit";
     }
@@ -942,8 +1346,11 @@ selectedErrorFilter)).ToList()
     private static List<CompanyItemPlannedOperation> ChangeOps(PreparedCompanyItemGroup g) =>
         g.Operations.Where(o => o.Kind != CompanyItemOperationKind.SkipDuplicate).ToList();
 
-    private static List<CompanyItemPlannedOperation> SkipOps(PreparedCompanyItemGroup g) =>
-        g.Operations.Where(o => o.Kind == CompanyItemOperationKind.SkipDuplicate).ToList();
+    private static bool IsSkippedRow(PreparedCompanyItemGroup g, CompanyItemImportRowResult row)
+    {
+        var ops = g.Operations.Where(o => o.RowNumber == row.RowNumber).ToList();
+        return ops.Count > 0 && ops.All(o => o.Kind == CompanyItemOperationKind.SkipDuplicate);
+    }
 
     // Kept out of the markup: Razor's parser mishandles lambdas with `??` inside a foreach header.
     private static List<CompanyItemImportRowResult> OrderedRows(List<CompanyItemImportRowResult> rows)
@@ -1051,7 +1458,6 @@ selectedErrorFilter)).ToList()
         if (string.IsNullOrWhiteSpace(msg)) return string.Empty;
 
         if (msg.StartsWith("on hold")) return "On Hold (Another Row Has An Error)";
-        if (msg.StartsWith("nothing new to import")) return "Already Exists (Nothing New To Import)";
         if (msg.Contains("conflicting prices")) return "Conflicting Prices In File";
         if (msg.Contains("history already records")) return "Conflicts With Price History";
         if (msg.Contains("scheduled price change")) return "Pending Scheduled Change";
@@ -1079,7 +1485,6 @@ selectedErrorFilter)).ToList()
 
         if (msg.Contains("is already in the price history")) return "Already In Price History (Skipped)";
         if (msg.Contains("already the current price")) return "Already The Current Price (Skipped)";
-        if (msg.Contains("everything in the file for this item already exists")) return "Nothing New To Import";
         if (msg.Contains("repeated with the same price")) return "Repeated In File (Same Price)";
         if (msg.Contains("will not be changed")) return "Stock UOM Differs (Kept As Is)";
         if (msg.Contains("different names or ppgs")) return "Rows Have Different Names Or PPGs";

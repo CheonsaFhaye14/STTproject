@@ -82,6 +82,7 @@ public partial class CompanyItemsTable : IDisposable
     // Filter/sort cache (single declaration)
     private List<MapCompanyItemViewRow>? _cachedFiltered;
     private string? _cacheKey;
+    private IReadOnlyList<MapCompanyItemViewRow>? _cachedSource;
 
     private CompanyItemSortColumn SortColumn { get; set; } = CompanyItemSortColumn.CompanyItemCode;
     private bool SortAscending { get; set; } = true;
@@ -90,11 +91,13 @@ public partial class CompanyItemsTable : IDisposable
     {
         get
         {
-            var key = $"{_committedSearch}|{SelectedCompanyItemsPPGString}|{SelectedCompanyItemsFilterString}|{SortColumn}|{SortAscending}|{CompanyItems.Count}";
-            if (_cacheKey != key)
+            var key = $"{_committedSearch}|{SelectedCompanyItemsPPGString}|{SelectedCompanyItemsFilterString}|{SortColumn}|{SortAscending}";
+            // Reference check: switching subd gives a new list, often with the same count.
+            if (_cacheKey != key || !ReferenceEquals(_cachedSource, CompanyItems))
             {
                 _cachedFiltered = ApplySort(CompanyItems.Where(MatchesSearch).Where(MatchesFilter)).ToList();
                 _cacheKey = key;
+                _cachedSource = CompanyItems;
             }
             return _cachedFiltered!;
         }

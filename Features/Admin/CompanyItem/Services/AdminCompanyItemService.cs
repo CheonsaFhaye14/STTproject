@@ -451,6 +451,82 @@ namespace STTproject.Features.Admin.CompanyItem.Services
                 .ToListAsync(cancellationToken);
         }
 
+        // SQL Server allows 2,100 parameters per query, so large lists are read in chunks.
+        private const int LookupChunkSize = 1000;
+
+        public async Task<Dictionary<string, CompanyItemListDto>> GetByItemCodesAsync(
+            IReadOnlyCollection<string> itemCodes, CancellationToken cancellationToken = default)
+        {
+            var result = new Dictionary<string, CompanyItemListDto>(StringComparer.OrdinalIgnoreCase);
+            var codes = itemCodes.Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (codes.Count == 0) return result;
+
+            await using var db = _dbFactory.CreateDbContext();
+            foreach (var chunk in codes.Chunk(LookupChunkSize))
+            {
+                var rows = await db.CompanyItems
+                    .AsNoTracking()
+                    .Where(c => chunk.Contains(c.ItemCode))
+                    .Select(c => new CompanyItemListDto
+                    {
+                        CompanyItemId = c.CompanyItemId,
+                        ItemCode = c.ItemCode,
+                        ItemName = c.ItemName,
+                        Principal = c.Principal,
+                        PPG = c.Ppg,
+                        Category = c.Category,
+                        StockPrice = c.StockPrice,
+                        StockPriceRegional = c.StockPriceRegional,
+                        StockPriceNational = c.StockPriceNational,
+                        StockUomName = c.StockUomName,
+                        IsActive = c.IsActive,
+                        CreatedDate = c.CreatedDate,
+                        UpdatedDate = c.UpdatedDate,
+                        CreatedBy = c.CreatedBy,
+                        UpdatedBy = c.UpdatedBy,
+                    })
+                    .ToListAsync(cancellationToken);
+
+                foreach (var r in rows)
+                    result.TryAdd((r.ItemCode ?? string.Empty).Trim(), r);
+            }
+            return result;
+        }
+
+        public async Task<Dictionary<int, List<ExistingPriceHistoryRow>>> GetPriceHistoryRowsAsync(
+            IReadOnlyCollection<int> companyItemIds, CancellationToken cancellationToken = default)
+        {
+            var result = new Dictionary<int, List<ExistingPriceHistoryRow>>();
+            var ids = companyItemIds.Distinct().ToList();
+            if (ids.Count == 0) return result;
+
+            await using var db = _dbFactory.CreateDbContext();
+            foreach (var chunk in ids.Chunk(LookupChunkSize))
+            {
+                var rows = await db.CompanyItemPriceHistories
+                    .AsNoTracking()
+                    .Where(h => chunk.Contains(h.CompanyItemId))
+                    .OrderBy(h => h.EffectivityDate)
+                    .Select(h => new
+                    {
+                        h.CompanyItemId,
+                        Row = new ExistingPriceHistoryRow(
+                            h.CompanyItemPriceHistoryId, h.PriceListType, h.EffectivityDate,
+                            h.OldPrice, h.NewPrice, h.AppliedDate)
+                    })
+                    .ToListAsync(cancellationToken);
+
+                foreach (var r in rows)
+                {
+                    if (!result.TryGetValue(r.CompanyItemId, out var list))
+                        result[r.CompanyItemId] = list = new List<ExistingPriceHistoryRow>();
+                    list.Add(r.Row);
+                }
+            }
+            return result;
+        }
+
         // Writes historical / scheduled prices for ONE item in a single transaction.
         public async Task<HistoricalPriceApplyResult> ApplyHistoricalPricesAsync(
             int companyItemId, IReadOnlyList<HistoricalPriceRow> entries, int userId,
