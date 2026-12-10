@@ -451,8 +451,3 @@
                                          NewUnits="NewUnitsForRetire" OnQueued="RetireQueuedAsync" />
                     }
 
-                    @if (showReactivateConflictModal)
-                    {
-                        <ConfirmModal Show="showReactivateConflictModal" Title="Reactivate UOM" Message="@reactivateConflictMessage"
-                                      OnYes="DismissReactivateConflictModal" OnNo="DismissReactivateConflictModal" />
-                    }

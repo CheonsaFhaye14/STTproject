@@ -914,38 +914,15 @@ public partial class AddUom : IDisposable
         await InvokeAsync(StateHasChanged);
     }
 
-    private bool showReactivateConflictModal;
-    private string reactivateConflictMessage = string.Empty;
-
     private async Task ReactivateUomEntry(string uomName)
     {
         if (!workingUomEntries.TryGetValue(uomName, out var entry)) return;
-
-        var conflict = workingUomEntries.FirstOrDefault(kv =>
-            kv.Value.IsActive &&
-            !string.Equals(kv.Key, uomName, StringComparison.OrdinalIgnoreCase) &&
-            kv.Value.Conversion == entry.Conversion);
-
-        if (!string.IsNullOrEmpty(conflict.Key))
-        {
-            reactivateConflictMessage =
-                $"Cannot reactivate '{uomName}': its conversion is already used by '{conflict.Key}'. Update the conversion first.";
-            showReactivateConflictModal = true;
-            await InvokeAsync(StateHasChanged);
-            return;
-        }
 
         entry.IsActive = true;
         RefreshStockFlags();
         RefreshFinalErrors();
         await PersistDraftAsync();
         await InvokeAsync(StateHasChanged);
-    }
-
-    private void DismissReactivateConflictModal()
-    {
-        showReactivateConflictModal = false;
-        reactivateConflictMessage = string.Empty;
     }
 
     // For items whose conversions are still per piece.
@@ -1041,7 +1018,7 @@ public partial class AddUom : IDisposable
     [JSInvokable]
     public Task SaveAllFromKeyboard() => InvokeAsync(async () =>
     {
-        if (showClearDraftConfirmModal || showReactivateConflictModal || retireUomName is not null || editingName is not null) return;
+        if (showClearDraftConfirmModal || retireUomName is not null || editingName is not null) return;
         await AddAsync();
         StateHasChanged();
     });
@@ -1051,7 +1028,6 @@ public partial class AddUom : IDisposable
     public Task CancelFromKeyboard() => InvokeAsync(async () =>
     {
         if (showClearDraftConfirmModal) { CancelClearDraftConfirm(); StateHasChanged(); return; }
-        if (showReactivateConflictModal) { DismissReactivateConflictModal(); StateHasChanged(); return; }
         if (retireUomName is not null) { CloseRetire(); StateHasChanged(); return; }
         await CancelAsync();
     });

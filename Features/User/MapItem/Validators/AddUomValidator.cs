@@ -34,12 +34,6 @@ public static class AddUomValidator
         {
             errors["conversion"] = "Pick the unit the conversion is counted in.";
         }
-        else if (existingEntries.Any(kv => kv.Value.IsActive
-                                           && !string.Equals(kv.Key, uomName, StringComparison.OrdinalIgnoreCase)
-                                           && kv.Value.Conversion == conversion))
-        {
-            errors["conversion"] = "Another unit already has this conversion.";
-        }
 
         return errors;
     }
@@ -58,15 +52,6 @@ public static class AddUomValidator
         foreach (var group in duplicateNameGroups)
             foreach (var kv in group)
                 errors[$"uomname_{kv.Key}"] = $"'{kv.Key}' is already in use.";
-
-        var duplicateConversionGroups = entries
-            .Where(kv => kv.Value.IsActive && kv.Value.Conversion.HasValue)
-            .GroupBy(kv => kv.Value.Conversion!.Value)
-            .Where(g => g.Count() > 1);
-
-        foreach (var group in duplicateConversionGroups)
-            foreach (var kv in group)
-                errors[$"conversion_{kv.Key}"] = "Another unit has the same conversion.";
 
         if (conversionRequired)
         {
@@ -97,6 +82,7 @@ public static class AddUomValidator
         return errors;
     }
 
+    // Several units may share a conversion (e.g. CASE and BOX both 12).
     public static Dictionary<string, string> ValidateUomConversion(
         string uomName,
         decimal? conversion,
@@ -118,14 +104,6 @@ public static class AddUomValidator
             errors[$"conversion_{uomName}"] = "The stock UOM must have conversion 1.";
             return errors;
         }
-
-        var isDuplicate = existingEntries.Any(kv =>
-            kv.Value.IsActive &&
-            !string.Equals(kv.Key, uomName, StringComparison.OrdinalIgnoreCase) &&
-            kv.Value.Conversion == conversion);
-
-        if (isDuplicate)
-            errors[$"conversion_{uomName}"] = "Another unit has the same conversion.";
 
         return errors;
     }

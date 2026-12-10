@@ -142,25 +142,7 @@ public partial class AddUom
         foreach (var kv in validationErrors.Where(kv => kv.Key.StartsWith("uomname_", StringComparison.Ordinal)))
             errors.TryAdd(kv.Key, kv.Value);
 
-        DropStockDuplicateErrors(errors);
         return errors;
-    }
-
-    // "Same conversion" errors caused only by the stock UOM row.
-    private void DropStockDuplicateErrors(Dictionary<string, string> errors)
-    {
-        if (StockEntryName is not { } stock) return;
-
-        var atOne = workingUomEntries
-            .Where(kv => kv.Value.IsActive && kv.Value.Conversion == 1m)
-            .Select(kv => kv.Key)
-            .ToList();
-
-        // Only the stock row plus one other unit share 1: not a real duplicate between saved units.
-        if (atOne.Count(n => !string.Equals(n, stock, StringComparison.OrdinalIgnoreCase)) <= 1)
-            foreach (var name in atOne)
-                if (errors.TryGetValue($"conversion_{name}", out var msg) && msg.Contains("same conversion", StringComparison.OrdinalIgnoreCase))
-                    errors.Remove($"conversion_{name}");
     }
 
     private void RefreshFinalErrors()
