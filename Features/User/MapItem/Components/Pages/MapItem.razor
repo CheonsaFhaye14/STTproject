@@ -29,9 +29,9 @@
         <div class="header-with-search">
             <h3 class="header-title"><b>SUB DISTRIBUTORS</b></h3>
             <div class="subd-picker" @onkeydown="HandleSubdKeyDown">
-                <AutoComplete @ref="subdAutoComplete" TItem="SubDistributor" Items="subdList"
+                <AutoComplete @ref="subdAutoComplete" TItem="SubDistributor" Items="SubdPickerItems"
                               ValueSelector="@(s => s.SubDistributorId.ToString())" TextSelector="@(s => SubdText(s))"
-                              SelectedValue="@(selectedSubdId == 0 ? null : selectedSubdId.ToString())"
+                              SelectedValue="@(subdList.Count == 0 ? null : selectedSubdId.ToString())"
                               SelectedValueChanged="OnSubdPickedAsync" OnConfirmed="FocusItemCodeAsync"
                               Placeholder="Search sub distributor (code or name)…" ShowAllOnOpen="true" ShowError="false" />
             </div>

@@ -241,6 +241,11 @@ namespace STTproject.Features.User.MapItem.Components.Pages
         private static string SubdText(SubDistributor s) =>
             string.IsNullOrWhiteSpace(s.SubdCode) ? s.SubdName : $"{s.SubdCode} - {s.SubdName}";
 
+        // Id 0 is the "all sub distributors" view.
+        private static readonly SubDistributor AllSubdsOption = new() { SubDistributorId = 0, SubdCode = string.Empty, SubdName = "ALL SUB DISTRIBUTORS" };
+
+        private IEnumerable<SubDistributor> SubdPickerItems => subdList.Count == 0 ? subdList : subdList.Prepend(AllSubdsOption);
+
         private async Task OnSubdPickedAsync(string? value)
         {
             var id = int.TryParse(value, out var parsed) ? parsed : 0;
@@ -801,8 +806,6 @@ namespace STTproject.Features.User.MapItem.Components.Pages
             }
 
             var userId = userContext.UserId.Value;
-            var shouldLoadSubDistributorItems = selectedSubdId != 0 || IsAdminMode;
-
             // Each service call opens its own DbContext, so these run together.
             var dropdownTask = mapItemService.GetCompanyItemsForDropdownAsync(userId, selectedSubdId);
             var principalsTask = mapItemService.GetMapItemPrincipalsAsync(userId, selectedSubdId);
@@ -812,14 +815,12 @@ namespace STTproject.Features.User.MapItem.Components.Pages
                 selectedPrincipal,
                 IsSubDistributorSelected ? selectedCompanyItemsFilter : CompanyItemFilterMode.All);
             // Active and inactive items in one query; the item table lists the inactive ones separately.
-            var subdItemsTask = shouldLoadSubDistributorItems
-                ? mapItemService.GetMapSubDistributorItemsAsync(
-                    userId,
-                    selectedSubdId,
-                    selectedPrincipal,
-                    includeAllSubDistributors: IsAdminMode,
-                    includeInactiveItems: true)
-                : Task.FromResult(new List<MapSubDistributorItemRow>());
+            var subdItemsTask = mapItemService.GetMapSubDistributorItemsAsync(
+                userId,
+                selectedSubdId,
+                selectedPrincipal,
+                includeAllSubDistributors: IsAdminMode,
+                includeInactiveItems: true);
 
             await Task.WhenAll(dropdownTask, principalsTask, companyRowsTask, subdItemsTask);
 
