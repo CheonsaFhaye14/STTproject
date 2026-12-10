@@ -10,7 +10,7 @@ public interface IMapItemService
 {
     Task<List<string>> GetMapItemPrincipalsAsync(int userId, int subDistributorId, CancellationToken cancellationToken = default);
     Task<List<MapCompanyItemRow>> GetMapCompanyItemsAsync(int userId, int subDistributorId, string? principal, CompanyItemFilterMode filterMode = CompanyItemFilterMode.All, CancellationToken cancellationToken = default);
-    Task<List<MapSubDistributorItemRow>> GetMapSubDistributorItemsAsync(int userId, int subDistributorId, string? principal, bool includeAllSubDistributors = false, CancellationToken cancellationToken = default, bool inactiveOnly = false);
+    Task<List<MapSubDistributorItemRow>> GetMapSubDistributorItemsAsync(int userId, int subDistributorId, string? principal, bool includeAllSubDistributors = false, CancellationToken cancellationToken = default, bool inactiveOnly = false, bool includeInactiveItems = false);
     Task<List<CompanyItemDropdownItem>> GetCompanyItemsForDropdownAsync(int userId, int subDistributorId, CancellationToken cancellationToken = default);
     Task<List<string>> GetCompanyItemUomsAsync(int companyItemId, CancellationToken cancellationToken = default);
     Task<ItemsUom?> GetSubdItemUomAsync(int subdItemId, CancellationToken cancellationToken = default);
@@ -128,15 +128,17 @@ public class MapItemService : IMapItemService
     }
 
 
-    public async Task<List<MapSubDistributorItemRow>> GetMapSubDistributorItemsAsync(int userId, int subDistributorId, string? principal, bool includeAllSubDistributors = false, CancellationToken cancellationToken = default, bool inactiveOnly = false)
+    public async Task<List<MapSubDistributorItemRow>> GetMapSubDistributorItemsAsync(int userId, int subDistributorId, string? principal, bool includeAllSubDistributors = false, CancellationToken cancellationToken = default, bool inactiveOnly = false, bool includeInactiveItems = false)
     {
         await using var context = _contextFactory.CreateDbContext();
 
-        // Normally the active items.
+        // Normally the active items; includeInactiveItems returns active and inactive together (rows carry IsActive).
         var subdItemsQuery = context.SubdItems
             .AsNoTracking()
-            .Where(si => si.IsActive != inactiveOnly)
             .Where(si => si.SubDistributor.IsActive);
+
+        if (!includeInactiveItems)
+            subdItemsQuery = subdItemsQuery.Where(si => si.IsActive != inactiveOnly);
 
         if (!includeAllSubDistributors)
         {
@@ -196,8 +198,9 @@ public class MapItemService : IMapItemService
             .ThenBy(item => item.UomName)
             .ToListAsync(cancellationToken);
 
-        // Deactivated units, for the item table's "Has inactive UOM" filter.
-        var itemIds = results.Select(r => r.SubdItemId).Distinct().ToList();
+        // Deactivated units, for the item table's "Has inactive UOM" filter. The item filter runs as a
+        // subquery, so no id list is sent however many items are loaded.
+        var itemIds = query.Select(item => item.SubdItemId);
         var inactiveUoms = (await context.ItemsUoms
                 .AsNoTracking()
                 .Where(u => !u.IsActive && itemIds.Contains(u.SubdItemId))
@@ -247,6 +250,7 @@ public class MapItemService : IMapItemService
                 };
             })
             .OrderBy(item => item.SubItemCode)
+            .ThenBy(item => item.SubdItemId)   // several items can share a code; keep their order stable
             .ToList();
     }
 

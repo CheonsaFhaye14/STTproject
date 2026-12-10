@@ -117,8 +117,9 @@ namespace STTproject.Features.User.MapItem.Components.Pages
         private bool showErrorModal = false;
         private bool showDownloadTemplateModal = false;
         private bool showClearConfirmModal = false;
-        private bool shouldHydrateClientStateAfterRender = false;
         private bool hasHydratedClientState = false;
+        // Set once the first-render load has run; until then parameter passes leave the tables to it.
+        private bool initialLoadDone = false;
         [Parameter] public bool IsAdminMode { get; set; }
         [Parameter] public EventCallback OnDraftChanged { get; set; }
 
@@ -452,6 +453,9 @@ namespace STTproject.Features.User.MapItem.Components.Pages
 
         private async Task _OnParametersSetAsyncInternal()
         {
+            // Prerender output is thrown away: the live pass does all database work.
+            if (!RendererInfo.IsInteractive) return;
+
             if (!userContext.UserId.HasValue)
             {
                 subdList = new();
@@ -471,14 +475,10 @@ namespace STTproject.Features.User.MapItem.Components.Pages
             subdList = IsAdminMode
                 ? await homeService.GetAllSubDistributorsAsync()
                 : await homeService.GetSubDistributorsAsync(userContext.UserId.Value);
-            shouldHydrateClientStateAfterRender = true;
 
-            if (selectedSubdId == 0)
+            if (selectedSubdId == 0 && !IsAdminMode && hasHydratedClientState)
             {
-                if (!IsAdminMode && hasHydratedClientState)
-                {
-                    await RestoreLastSelectedSubdAsync();
-                }
+                await RestoreLastSelectedSubdAsync();
             }
 
             if (!subdList.Any())
@@ -505,6 +505,9 @@ namespace STTproject.Features.User.MapItem.Components.Pages
                 ResetItemForm();
             }
 
+            // The first load happens once, after the first render (RunInitialLoadAsync).
+            if (!initialLoadDone) return;
+
             await LoadMapTablesAsync();
 
             if (hasHydratedClientState && selectedSubdId != 0)
@@ -515,31 +518,55 @@ namespace STTproject.Features.User.MapItem.Components.Pages
 
         protected override async Task OnAfterRenderAsync(bool firstRender)
         {
-            if (firstRender)
+            if (!firstRender) return;
+
+            var jsReady = false;
+            try
             {
                 jsModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "/js/salesinvoice.js");
                 objRef = DotNetObjectReference.Create(this);
-                try
-                {
-                    mapItemJsModule = await JS.InvokeAsync<IJSObjectReference>("import", "/js/mapitem.js");
-                    await mapItemJsModule.InvokeVoidAsync("registerMapItemKeyHandler", objRef);
-                }
-                catch (TaskCanceledException) { isPageLoading = false; return; }
-                catch (JSDisconnectedException) { isPageLoading = false; return; }
-                catch (JSException) { isPageLoading = false; return; }
+                mapItemJsModule = await JS.InvokeAsync<IJSObjectReference>("import", "/js/mapitem.js");
+                await mapItemJsModule.InvokeVoidAsync("registerMapItemKeyHandler", objRef);
+                jsReady = true;
+            }
+            catch (TaskCanceledException) { }
+            catch (JSDisconnectedException) { return; }   // the circuit is gone; nothing to load for
+            catch (JSException) { }
 
-                if (subdAutoComplete is not null) await subdAutoComplete.GetInputRef().FocusAsync();
-
-                if (shouldHydrateClientStateAfterRender && !hasHydratedClientState && userContext.UserId.HasValue)
-                {
-                    await HydrateClientStateAfterRenderAsync();
-                }
-
-                await ApplyDeepLinkAsync();
-
+            try
+            {
+                if (jsReady && subdAutoComplete is not null) await subdAutoComplete.GetInputRef().FocusAsync();
+                await RunInitialLoadAsync();
+            }
+            finally
+            {
                 isPageLoading = false;
                 StateHasChanged();
             }
+        }
+
+        // The page's single first load: subd list ready -> last subd -> tables -> draft -> deep link.
+        private async Task RunInitialLoadAsync()
+        {
+            // OnParametersSetAsync may still be loading the sub distributors.
+            await onParametersSetLock.WaitAsync();
+            onParametersSetLock.Release();
+
+            if (userContext.UserId.HasValue && !hasHydratedClientState)
+            {
+                hasHydratedClientState = true;
+
+                if (selectedSubdId == 0 && !IsAdminMode)
+                {
+                    await RestoreLastSelectedSubdAsync();
+                }
+
+                await LoadMapTablesAsync();
+                await RestoreDraftStateOnlyAsync();
+            }
+
+            initialLoadDone = true;
+            await ApplyDeepLinkAsync();
         }
 
         // Opened from an import error as /admin/mapitem?subd=&amp;sku=&amp;uom=.
@@ -547,10 +574,6 @@ namespace STTproject.Features.User.MapItem.Components.Pages
         {
             if (deepLinkApplied || !IsAdminMode || !userContext.UserId.HasValue) return;
             deepLinkApplied = true;
-
-            // The first render happens while OnParametersSetAsync is still loading the sub distributors.
-            await onParametersSetLock.WaitAsync();
-            onParametersSetLock.Release();
 
             var query = System.Web.HttpUtility.ParseQueryString(new Uri(Navigation.Uri).Query);
 
@@ -653,35 +676,6 @@ namespace STTproject.Features.User.MapItem.Components.Pages
                     ? "No sub-distributor items are mapped to this company item yet."
                     : "This sub-distributor has no items mapped to this company item.";
                 showErrorModal = true;
-            }
-        }
-
-        private async Task HydrateClientStateAfterRenderAsync()
-        {
-            if (hasHydratedClientState)
-            {
-                return;
-            }
-
-            hasHydratedClientState = true;
-
-            if (selectedSubdId == 0)
-            {
-                if (!IsAdminMode)
-                {
-                    await RestoreLastSelectedSubdAsync();
-                }
-            }
-
-            if (selectedSubdId != 0)
-            {
-                await LoadMapTablesAsync();
-                await RestoreDraftStateOnlyAsync();
-            }
-            else
-            {
-                await LoadMapTablesAsync();
-                await RestoreDraftStateOnlyAsync();
             }
         }
 
@@ -806,39 +800,42 @@ namespace STTproject.Features.User.MapItem.Components.Pages
                 return;
             }
 
-            companyItemsForDropdown = await mapItemService.GetCompanyItemsForDropdownAsync(
-                userContext.UserId.Value, selectedSubdId);
+            var userId = userContext.UserId.Value;
+            var shouldLoadSubDistributorItems = selectedSubdId != 0 || IsAdminMode;
 
+            // Each service call opens its own DbContext, so these run together.
+            var dropdownTask = mapItemService.GetCompanyItemsForDropdownAsync(userId, selectedSubdId);
+            var principalsTask = mapItemService.GetMapItemPrincipalsAsync(userId, selectedSubdId);
+            var companyRowsTask = mapItemService.GetMapCompanyItemsAsync(
+                userId,
+                selectedSubdId,
+                selectedPrincipal,
+                IsSubDistributorSelected ? selectedCompanyItemsFilter : CompanyItemFilterMode.All);
+            // Active and inactive items in one query; the item table lists the inactive ones separately.
+            var subdItemsTask = shouldLoadSubDistributorItems
+                ? mapItemService.GetMapSubDistributorItemsAsync(
+                    userId,
+                    selectedSubdId,
+                    selectedPrincipal,
+                    includeAllSubDistributors: IsAdminMode,
+                    includeInactiveItems: true)
+                : Task.FromResult(new List<MapSubDistributorItemRow>());
+
+            await Task.WhenAll(dropdownTask, principalsTask, companyRowsTask, subdItemsTask);
+
+            companyItemsForDropdown = dropdownTask.Result;
             companyItemsWithStockUom = companyItemsForDropdown
                 .Where(i => !string.IsNullOrWhiteSpace(i.StockUomName))
                 .Select(i => i.CompanyItemId)
                 .ToHashSet();
 
-            principals = await mapItemService.GetMapItemPrincipalsAsync(userContext.UserId.Value, selectedSubdId);
-            var companyRows = await mapItemService.GetMapCompanyItemsAsync(
-                userContext.UserId.Value,
-                selectedSubdId,
-                selectedPrincipal,
-                IsSubDistributorSelected ? selectedCompanyItemsFilter : CompanyItemFilterMode.All);
+            principals = principalsTask.Result;
+            var companyRows = companyRowsTask.Result;
+            var allSubdItems = subdItemsTask.Result;
+            subDistributorItems = allSubdItems.Where(i => i.IsActive).ToList();
+            inactiveSubDistributorItems = allSubdItems.Where(i => !i.IsActive).ToList();
 
-            var shouldLoadSubDistributorItems = selectedSubdId != 0 || IsAdminMode;
-            subDistributorItems = shouldLoadSubDistributorItems
-                ? await mapItemService.GetMapSubDistributorItemsAsync(
-                    userContext.UserId.Value,
-                    selectedSubdId,
-                    selectedPrincipal,
-                    includeAllSubDistributors: IsAdminMode)
-                : new List<MapSubDistributorItemRow>();
-
-            // Always loaded: the item table lists them under "Inactive items" and shows their count.
-            inactiveSubDistributorItems = shouldLoadSubDistributorItems
-                ? await mapItemService.GetMapSubDistributorItemsAsync(
-                    userContext.UserId.Value,
-                    selectedSubdId,
-                    selectedPrincipal,
-                    includeAllSubDistributors: IsAdminMode,
-                    inactiveOnly: true)
-                : new List<MapSubDistributorItemRow>();
+            var mappedCompanyItemIds = subDistributorItems.Select(s => s.CompanyItemId).ToHashSet();
 
             companyItemsAll = companyRows
                 .GroupBy(x => new { x.CompanyItemId, x.CompanyItemCode, x.Description, x.PPG })
@@ -864,7 +861,7 @@ namespace STTproject.Features.User.MapItem.Components.Pages
                         .Where(x => !string.IsNullOrWhiteSpace(x.UomName))
                         .Select(x => $"{x.UomName} - {x.Price:N2}"))
                     ,
-                    IsMapped = subDistributorItems.Any(s => s.CompanyItemId == group.Key.CompanyItemId)
+                    IsMapped = mappedCompanyItemIds.Contains(group.Key.CompanyItemId)
                 })
                 .OrderBy(x => x.CompanyItemCode)
                 .ToList();
