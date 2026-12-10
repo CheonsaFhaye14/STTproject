@@ -1,65 +1,25 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
 using ClosedXML.Excel;
 using STTproject.Features.Admin.CompanyItem.DTOs;
+using STTproject.Features.Admin.ImportTemplate.DTOs;
+using STTproject.Features.Admin.ImportTemplate.Services;
 using STTproject.Features.Admin.Subdistributor.DTOs;
 
 namespace STTproject.Features.Admin.CompanyItem.Services;
 
-// Unified import: one file, no mode selection.
+// Unified import: one file, no mode selection. Columns come from the Company Item import template.
 public sealed class ImportCompanyItemsService
 {
-    private const int MaxHeaderScanRows = 10;
     private const string Kcpi = "KCPI";
+    private const string ImportType = "CompanyItem";
 
     private readonly IAdminCompanyItemService _companyItemService;
+    private readonly IImportTemplateService _templates;
 
-    private static readonly IReadOnlyDictionary<string, string[]> RequiredHeaderMap =
-        new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["CompanyItem Code"] = new[]
-            {
-                "SKU", "Sku Code", "CompanyItemCode", "CompanyItem Code",
-                "code", "Item Code", "ItemCode", "item code"
-            },
-            ["CompanyItem Name"] = new[]
-            {
-                "SKU Description", "Item Description", "CompanyItemName", "CompanyItem Name",
-                "name", "Item Name", "ItemName", "item name"
-            },
-            ["Stock UOM"] = new[]
-            {
-                "UOM", "StockUomName", "Stock UOM", "Standard UOM", "Company Stock UOM", "Stock Unit",
-                "stock uom", "stock uom name"
-            }
-        };
-
-    private static readonly IReadOnlyDictionary<string, string[]> OptionalHeaderMap =
-        new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["PPG"] = new[] { "PPG" },
-            ["Category"] = new[] { "Category", "Categories" },
-            ["Principal"] = new[] { "Principal", "Principals" },
-            ["Price"] = new[] { "Price", "Stock Price", "SPrice" },
-            ["RegionalPrice"] = new[] { "Regional Price", "Regional Stock Price", "Stock Price Regional", "Sheet 1 Price" },
-            ["NationalPrice"] = new[] { "National Price", "National Stock Price", "Stock Price National", "List Price" },
-            ["EffectivityDate"] = new[] { "Effectivity Date", "Effective Date", "Effectivity" }
-        };
-
-    private static readonly IReadOnlyDictionary<string, string> AliasLookup = BuildAliasLookup();
-
-    public ImportCompanyItemsService(IAdminCompanyItemService companyItemService)
+    public ImportCompanyItemsService(IAdminCompanyItemService companyItemService, IImportTemplateService templates)
     {
         _companyItemService = companyItemService;
-    }
-
-    private static IReadOnlyDictionary<string, string> BuildAliasLookup()
-    {
-        var lookup = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var kvp in RequiredHeaderMap.Concat(OptionalHeaderMap))
-            foreach (var alias in kvp.Value)
-                lookup.TryAdd(NormalizeHeader(alias), kvp.Key);
-        return lookup;
+        _templates = templates;
     }
 
     private sealed record RawPrices(string? Price, string? Regional, string? National);
@@ -71,8 +31,9 @@ public sealed class ImportCompanyItemsService
     public async Task<CompanyItemImportResult> PrepareFromExcelAsync(
         Stream excelStream, string? principal, CancellationToken ct = default)
     {
+        principal = string.IsNullOrWhiteSpace(principal) ? null : principal.Trim();
         var result = new CompanyItemImportResult { Principal = principal };
-        var principalPreSelected = !string.IsNullOrWhiteSpace(principal);
+        var principalPreSelected = principal is not null;
 
         if (excelStream is null || !excelStream.CanRead)
         {
@@ -80,76 +41,100 @@ public sealed class ImportCompanyItemsService
             return result;
         }
 
+        // The picked principal's own template wins over the global one.
+        ImportTemplateEditDto? template;
+        try
+        {
+            template = await _templates.ResolveForImportAsync(ImportType, null, principal, ct);
+        }
+        catch (TemplateSelectionRequiredException ex)
+        {
+            result.AddError(0, string.Empty, ex.Message);
+            return result;
+        }
+        if (template is null)
+        {
+            result.AddError(0, string.Empty,
+                (principal is null
+                    ? "No active global Company Item import template was found."
+                    : $"No active Company Item import template was found for {principal} and there is no global default.") +
+                " Ask an admin to set one up under Import Templates.");
+            return result;
+        }
+
         if (excelStream.CanSeek) excelStream.Position = 0;
 
         using var workbook = new XLWorkbook(excelStream);
-        var worksheet = workbook.Worksheets.FirstOrDefault();
-        if (worksheet is null)
+        var plan = WorkbookReader.Plan(WorkbookResolver.Resolve(template, workbook), ImportType, int.MaxValue);
+
+        // Every file header in column order, and which field each mapped one feeds.
+        foreach (var sheet in plan.Sheets)
         {
-            result.AddError(0, string.Empty, "The workbook does not contain any worksheets.");
-            return result;
+            var fieldByColumn = sheet.Columns!.Headers.ToDictionary(kvp => kvp.Value, kvp => kvp.Key);
+            for (var col = 1; col <= sheet.Inspection.LastCol; col++)
+            {
+                var header = sheet.Inspection.HeaderText(sheet.HeaderRow!.Value, sheet.HeaderRowCount, col);
+                if (string.IsNullOrWhiteSpace(header)) continue;
+                if (!result.OriginalHeaders.Contains(header, StringComparer.OrdinalIgnoreCase))
+                    result.OriginalHeaders.Add(header);
+                if (fieldByColumn.TryGetValue(col, out var field))
+                    result.HeaderFields.TryAdd(header, field);
+            }
         }
 
-        // Only the code is needed to find the header.
-        var requiredKeys = new List<string> { "CompanyItem Code" };
-        var detection = DetectHeaderRow(worksheet, requiredKeys);
-        if (detection.HeaderRowNumber == -1)
+        if (plan.Rows is null)
         {
-            AddHeaderDetectionError(result, detection, requiredKeys);
+            foreach (var error in plan.Errors)
+                result.AddError(0, string.Empty, error);
             return result;
         }
-
-        var columnIndex = detection.ColumnIndex;
-        if (!columnIndex.ContainsKey("Price") && !columnIndex.ContainsKey("RegionalPrice") && !columnIndex.ContainsKey("NationalPrice"))
-        {
-            result.AddError(detection.HeaderRowNumber, string.Empty,
-                "A price column is required: Price (or List Price), or Regional Price and National Price for KCPI.");
-            return result;
-        }
-
-        var lastRow = worksheet.LastRowUsed()?.RowNumber() ?? detection.HeaderRowNumber;
-        result.OriginalHeaders = detection.AllHeaderColumns.Select(h => h.Header).ToList();
 
         // Step 2: read and normalize
         var parsed = new List<ParsedRow>();
 
-        for (int rowNumber = detection.HeaderRowNumber + 1; rowNumber <= lastRow; rowNumber++)
+        foreach (var row in plan.Rows.Rows())
         {
-            var row = worksheet.Row(rowNumber);
-            if (row.CellsUsed().All(c => c.IsEmpty())) continue;
+            if (row.Row.CellsUsed().All(c => c.IsEmpty())) continue;
 
-            string? Get(string column) =>
-                columnIndex.TryGetValue(column, out var colNum) ? GetString(row, colNum) : null;
+            string? Get(string field) => row.Has(field) ? ReadValue(row, field) : null;
 
             var rowResult = new CompanyItemImportRowResult
             {
-                RowNumber = rowNumber,
+                RowNumber = row.RowNumber,
+                SheetName = row.Sheet.Inspection.Name,
                 CompanyItemCode = Get("CompanyItemCode") ?? string.Empty,
                 CompanyItemName = Get("CompanyItemName") ?? string.Empty,
                 PPG = Get("PPG"),
                 Category = Get("Category"),
-                StockUomName = Get("StockUOM")?.Trim() ?? string.Empty
+                StockUomName = Get("StockUom")?.Trim() ?? string.Empty
             };
 
-            foreach (var (col, header) in detection.AllHeaderColumns)
-                rowResult.RawValues[header] = GetString(row, col);
+            var sheet = row.Sheet;
+            for (var col = 1; col <= sheet.Inspection.LastCol; col++)
+            {
+                var header = sheet.Inspection.HeaderText(sheet.HeaderRow!.Value, sheet.HeaderRowCount, col);
+                if (!string.IsNullOrWhiteSpace(header))
+                    rowResult.RawValues[header] = GetString(row.Row.Cell(col));
+            }
 
             if (string.IsNullOrWhiteSpace(rowResult.CompanyItemCode) &&
                 string.IsNullOrWhiteSpace(rowResult.CompanyItemName))
                 continue;
 
             // Effectivity date is optional: a blank date means "effective today".
-            if (columnIndex.TryGetValue("EffectivityDate", out var effCol) && !row.Cell(effCol).IsEmpty())
+            var effCell = row.Cell("EffectivityDate");
+            if (effCell is not null && !effCell.IsEmpty())
             {
-                if (TryReadEffectivityDate(row.Cell(effCol), out var effDate))
+                if (TryReadEffectivityDate(effCell, row.Rule("EffectivityDate")?.OptionsJson, out var effDate))
                     rowResult.PriceChangeEffectivityDate = effDate;
                 else
-                    rowResult.Issues.Add($"Effectivity Date '{GetString(row, effCol)}' is not a valid date. Use MM/dd/yyyy or yyyy-MM-dd.");
+                    rowResult.Issues.Add($"Effectivity Date '{GetString(effCell)}' is not a valid date. Use MM/dd/yyyy or yyyy-MM-dd.");
             }
 
             if (string.IsNullOrWhiteSpace(rowResult.CompanyItemCode))
                 rowResult.Issues.Add("CompanyItem Code is required.");
 
+            // The principal picked on the import screen always wins over the file's column.
             var filePrincipal = principalPreSelected ? principal : Get("Principal");
             parsed.Add(new ParsedRow(rowResult, new RawPrices(Get("Price"), Get("RegionalPrice"), Get("NationalPrice")), filePrincipal));
         }
@@ -157,7 +142,7 @@ public sealed class ImportCompanyItemsService
         // Steps 3–5: match, plan, validate — one group per item
         var groupKeyed = parsed.GroupBy(p =>
             string.IsNullOrWhiteSpace(p.Row.CompanyItemCode)
-                ? "row:" + p.Row.RowNumber
+                ? "row:" + p.Row.SheetName + ":" + p.Row.RowNumber
                 : p.Row.CompanyItemCode.Trim().ToUpperInvariant());
 
         // Read every matching item and its price history up front (a few queries instead of two per item).
@@ -223,10 +208,10 @@ public sealed class ImportCompanyItemsService
         {
             var r = p.Row;
 
-            // Sheet 1 Price only means something for KCPI; otherwise it is ignored entirely.
-            var price = ReadPrice(p.Raw.Price, "Price", r);
-            var regional = isKcpi ? ReadPrice(p.Raw.Regional, "Sheet 1 Price", r) : null;
-            var national = ReadPrice(p.Raw.National, "List Price", r);
+            // Regional Price only means something for KCPI; otherwise it is ignored entirely.
+            var price = ReadPrice(p.Raw.Price, "Stock Price", r);
+            var regional = isKcpi ? ReadPrice(p.Raw.Regional, "Regional Price", r) : null;
+            var national = ReadPrice(p.Raw.National, "National Price", r);
 
             if (item is not null)
             {
@@ -263,7 +248,7 @@ public sealed class ImportCompanyItemsService
                 r.StockPriceNational = national;
 
                 if (price.HasValue)
-                    r.Issues.Add("KCPI uses Sheet 1 Price for Regional Price and List Price for National Price. Do not provide a separate Price/Stock Price.");
+                    r.Issues.Add("KCPI is priced by Regional Price and National Price. Leave Stock Price empty.");
             }
             else
             {
@@ -272,7 +257,7 @@ public sealed class ImportCompanyItemsService
                 r.StockPriceNational = null;
 
                 if (price.HasValue && national.HasValue)
-                    r.Issues.Add("Provide either Price or List Price, not both, for a non-KCPI principal.");
+                    r.Issues.Add("Provide either Stock Price or National Price, not both, for a non-KCPI principal.");
             }
 
             var hasAnyPrice = r.StockPrice.HasValue || r.StockPriceRegional.HasValue || r.StockPriceNational.HasValue;
@@ -284,7 +269,7 @@ public sealed class ImportCompanyItemsService
                 r.Issues.Add("A price is required on every row.");
 
             if (isKcpi && item is null && hasAnyPrice && (!r.StockPriceRegional.HasValue || !r.StockPriceNational.HasValue))
-                r.Issues.Add("A new KCPI item needs both Sheet 1 Price (Regional) and List Price (National).");
+                r.Issues.Add("A new KCPI item needs both Regional Price and National Price.");
 
             // A new item can only be created from complete details.
             if (item is null && code.Length > 0)
@@ -670,9 +655,17 @@ public sealed class ImportCompanyItemsService
         "MMM d, yyyy", "MMMM d, yyyy", "d-MMM-yyyy", "dd-MMM-yy"
     };
 
-    private static bool TryReadEffectivityDate(IXLCell cell, out DateTime date)
+    private static bool TryReadEffectivityDate(IXLCell cell, string? optionsJson, out DateTime date)
     {
         date = default;
+
+        // The admin set a text format or pattern on the template column: use exactly that.
+        if (!string.IsNullOrWhiteSpace(optionsJson) && cell.DataType is not (XLDataType.DateTime or XLDataType.Number))
+        {
+            if (!DateOptions.Parse(optionsJson).TryRead(GetString(cell), out var parsed, out _, out _)) return false;
+            date = parsed.Date;
+            return true;
+        }
 
         try
         {
@@ -747,129 +740,26 @@ public sealed class ImportCompanyItemsService
         return $"rows {string.Join(", ", rows.Take(5))} and {rows.Count - 5} more";
     }
 
-    // Header detection
+    private static string GetString(IXLCell cell) =>
+        cell.HasFormula ? cell.CachedValue.ToString()?.Trim() ?? string.Empty : cell.GetString().Trim();
 
-    private sealed record HeaderDetectionResult(
-        int HeaderRowNumber,
-        Dictionary<string, int> ColumnIndex,
-        int BestCandidateRowNumber,
-        string[] BestCandidateHeaders,
-        List<string> BestCandidateMissing,
-        List<(int Column, string Header)> AllHeaderColumns,
-        List<string> BestCandidateUnmatchedHeaders);
-
-    private static void AddHeaderDetectionError(
-        CompanyItemImportResult result, HeaderDetectionResult detection, IReadOnlyList<string> requiredKeys)
+    // Reads a text field and applies the column's "how to read it" rule from the template.
+    private static string ReadValue(LogicalRow row, string field)
     {
-        if (detection.BestCandidateRowNumber > 0)
-        {
-            var missingList = string.Join(", ", detection.BestCandidateMissing);
-            var unmatchedColumns = detection.BestCandidateUnmatchedHeaders.Count > 0
-                ? string.Join(", ", detection.BestCandidateUnmatchedHeaders.Select(h => $"\"{h}\""))
-                : "none";
+        var cell = row.Cell(field);
+        if (cell is null) return string.Empty;
 
-            var renameHints = detection.BestCandidateMissing.Count == 1
-                ? $"\nRename if found: {GetAcceptedAliasesText(detection.BestCandidateMissing[0])}"
-                : "\nRename if found:\n" + string.Join("\n",
-                    detection.BestCandidateMissing.Select(m => $"{m}: {GetAcceptedAliasesText(m)}"));
+        var raw = GetString(cell);
+        if (raw.Length == 0) return raw;
 
-            result.AddError(detection.BestCandidateRowNumber, string.Empty,
-                $"Header found at row {detection.BestCandidateRowNumber} Missing: {missingList} Columns found: {unmatchedColumns} {renameHints}");
-        }
-        else
-        {
-            result.AddError(0, string.Empty,
-                $"Could not find a header row within the first {MaxHeaderScanRows} rows containing the required columns: " +
-                string.Join(", ", requiredKeys));
-        }
+        var rule = row.Rule(field);
+        if (rule is null || rule.RuleType == ColumnRuleTypes.Direct) return raw;
+
+        if (ImportRules.TryApply(raw, rule.RuleType, rule.OptionsJson, out var applied, out _))
+            return applied;
+
+        return rule.RuleType == ColumnRuleTypes.ValueMap ? string.Empty : raw;
     }
-
-    private static HeaderDetectionResult DetectHeaderRow(IXLWorksheet worksheet, IReadOnlyList<string> requiredKeys)
-    {
-        var lastRow = worksheet.LastRowUsed()?.RowNumber() ?? 1;
-        var scanLimit = Math.Min(MaxHeaderScanRows, lastRow);
-
-        int bestMissingCount = int.MaxValue;
-        int bestCandidateRowNumber = -1;
-        string[] bestCandidateHeaders = Array.Empty<string>();
-        List<string> bestCandidateMissing = new();
-        List<string> bestCandidateUnmatchedHeaders = new();
-
-        for (int rowNumber = 1; rowNumber <= scanLimit; rowNumber++)
-        {
-            var row = worksheet.Row(rowNumber);
-            var usedCells = row.CellsUsed().ToList();
-            if (usedCells.Count == 0) continue;
-
-            var candidateHeaders = usedCells.Select(c => c.GetString().Trim()).ToArray();
-            var columnIndex = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            var foundCanonicalKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var matchedHeaderTexts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-            var allHeaderColumns = usedCells
-                .Select(c => (Column: c.Address.ColumnNumber, Header: c.GetString().Trim()))
-                .Where(h => !string.IsNullOrWhiteSpace(h.Header))
-                .ToList();
-
-            foreach (var cell in usedCells)
-            {
-                var normalized = NormalizeHeader(cell.GetString());
-                if (string.IsNullOrWhiteSpace(normalized)) continue;
-
-                if (AliasLookup.TryGetValue(normalized, out var canonicalKey))
-                {
-                    matchedHeaderTexts.Add(cell.GetString().Trim());
-                    if (foundCanonicalKeys.Add(canonicalKey))
-                        columnIndex[canonicalKey.Replace(" ", "")] = cell.Address.ColumnNumber;
-                }
-            }
-
-            var missing = requiredKeys.Where(key => !foundCanonicalKeys.Contains(key)).ToList();
-
-            if (missing.Count == 0)
-            {
-                return new HeaderDetectionResult(rowNumber, columnIndex, -1, Array.Empty<string>(),
-                    new List<string>(), allHeaderColumns, new List<string>());
-            }
-
-            if (missing.Count < bestMissingCount)
-            {
-                bestMissingCount = missing.Count;
-                bestCandidateRowNumber = rowNumber;
-                bestCandidateHeaders = candidateHeaders;
-                bestCandidateMissing = missing;
-                bestCandidateUnmatchedHeaders = candidateHeaders
-                    .Where(h => !string.IsNullOrWhiteSpace(h) && !matchedHeaderTexts.Contains(h))
-                    .ToList();
-            }
-        }
-
-        return new HeaderDetectionResult(-1, new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
-            bestCandidateRowNumber, bestCandidateHeaders, bestCandidateMissing,
-            new List<(int, string)>(), bestCandidateUnmatchedHeaders);
-    }
-
-    private static string GetString(IXLRow row, int columnNumber)
-    {
-        var cell = row.Cell(columnNumber);
-        if (cell.HasFormula) return cell.CachedValue.ToString()?.Trim() ?? string.Empty;
-        return cell.GetString().Trim();
-    }
-
-    private static string NormalizeHeader(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value)) return string.Empty;
-        return Regex.Replace(value.Trim().ToLowerInvariant(), @"[\s\.\#\/\-\,\:\(\)]+", " ").Trim();
-    }
-
-    // Which known column a file header is, e.g. "List Price" -> "NationalPrice"; null if unknown.
-    public static string? CanonicalHeader(string? header) =>
-        AliasLookup.TryGetValue(NormalizeHeader(header), out var key) ? key : null;
-
-    private static string GetAcceptedAliasesText(string canonicalKey) =>
-        RequiredHeaderMap.TryGetValue(canonicalKey, out var required) ? string.Join(", ", required)
-        : OptionalHeaderMap.TryGetValue(canonicalKey, out var optional) ? string.Join(", ", optional)
-        : "no known aliases";
 
     // Downloadable Excel report: original columns + an "Error" column, failed rows only.
     public byte[] GenerateErrorReportExcel(CompanyItemImportResult result)

@@ -102,6 +102,20 @@ builder.Services.AddScoped<IUomSynonymService, UomSynonymService>();
 
 var app = builder.Build();
 
+// Old Company Item files must keep importing once the importer reads through templates.
+using (var scope = app.Services.CreateScope())
+{
+    try
+    {
+        await scope.ServiceProvider.GetRequiredService<IImportTemplateService>()
+            .SeedIfNoneAsync(STTproject.Features.Admin.CompanyItem.Services.CompanyItemDefaultTemplate.Build());
+    }
+    catch (Exception ex)
+    {
+        app.Logger.LogError(ex, "Could not create the default Company Item import template.");
+    }
+}
+
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
 {

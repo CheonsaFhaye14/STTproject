@@ -136,10 +136,15 @@
                                                             <td class="clt-name">@(ImportFieldRegistry.Get(t.ImportType)?.Display ?? t.ImportType)
                                                             </td>
                                                             <td>
-                                                                @t.ScopeLabel
                                                                 @if (t.IsGlobalDefault)
                                                                 {
-                                                                    <span class="clt-type-badge">default</span>
+                                                                    <span class="clt-type-badge" style="white-space:nowrap;">
+                                                                        <i class="ti ti-world" style="margin-right:4px;"></i>Global default
+                                                                    </span>
+                                                                }
+                                                                else
+                                                                {
+                                                                    @t.ScopeLabel
                                                                 }
                                                             </td>
                                                             <td class="clt-muted">@t.ColumnCount</td>

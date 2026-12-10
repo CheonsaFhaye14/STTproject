@@ -149,7 +149,7 @@ public sealed class ImportSalesInvoiceService
 
 		try
 		{
-			template ??= await _templates.ResolveForImportAsync("SalesInvoice", subDistributorId, cancellationToken);
+			template ??= await _templates.ResolveForImportAsync("SalesInvoice", subDistributorId, ct: cancellationToken);
 		}
 		catch (TemplateSelectionRequiredException ex)
 		{

@@ -12,7 +12,7 @@
 {
     <Modal ShowModal="Show" Title="CompanyItem Batch Data Import"
            Subtitle="Add or update company items by importing an Excel file." IconType="ModalIconType.Upload"
-           Details="Excel should contain: Sku Code and at least one price column (Price / List Price, or Sheet 1 Price and List Price for KCPI). Items that do not exist yet are created, so those rows also need an Item Description, Stock UOM and Principal (the Principal can be assigned below instead). Effectivity Date is optional: a blank date means effective today, a past date is recorded as price history, and a future date is scheduled."
+           Details="Columns are read using the Company Item import template (the picked principal's own template if it has one, otherwise the global one). Excel should contain: Sku Code and at least one price column (Stock Price or National Price, or Regional Price and National Price for KCPI). Items that do not exist yet are created, so those rows also need an Item Description, Stock UOM and Principal (the Principal picked below wins over the file's Principal column). Effectivity Date is optional: a blank date means effective today, a past date is recorded as price history, and a future date is scheduled."
            OnClose="OnClose">
         <ChildContent>
             <AutoComplete Label="Assign a Principal (optional — leave blank to use each row's Principal column instead)"
@@ -171,6 +171,6 @@
     }
 
     // Must stay identical to GroupKey in ImportCompanyItemsResult.razor.
-    private static string GroupKey(PreparedCompanyItemGroup g)
-        => (g.Rows.FirstOrDefault()?.RowNumber ?? 0).ToString();
+    private static string GroupKey(PreparedCompanyItemGroup g) =>
+        g.Rows.FirstOrDefault() is { } r ? $"{r.SheetName}:{r.RowNumber}" : "0";
 }

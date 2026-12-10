@@ -3,7 +3,7 @@
     @if (Missing.Count > 0)
     {
         <div class="it-missing">
-            <span class="it-hint">Still to map on this sheet:</span>
+            <span class="it-hint">Still to map on this sheet@(ScopeHint):</span>
             @foreach (var m in Missing)
             {
                 <span class="it-chip">@ChipText(m)</span>
@@ -304,14 +304,20 @@ SheetChip("ti-search", "Position not set yet", true),
 
     // Same per-sheet rule the validator enforces on save.
     private List<string> Missing =>
-        _active >= 0 && _active < Model.Sheets.Count
-            ? STTproject.Features.Admin.ImportTemplate.Validators.ImportTemplateValidator
-                .MissingRequiredGroups(Model.Sheets[_active], Model.ImportType)
-            : new();
+        _active >= 0 && _active < Model.Sheets.Count ? SheetMissing(Model.Sheets[_active]) : new();
 
-    private int SheetGaps(ImportTemplateSheetEditDto s) =>
-        STTproject.Features.Admin.ImportTemplate.Validators.ImportTemplateValidator
-            .MissingRequiredGroups(s, Model.ImportType).Count;
+    private int SheetGaps(ImportTemplateSheetEditDto s) => SheetMissing(s).Count;
+
+    // Company Item: what this template needs depends on who it applies to.
+    private string ScopeHint =>
+        STTproject.Features.Admin.ImportTemplate.Validators.ImportTemplateValidator.CompanyItemTemplateRule(Model) is { } rule
+            ? $" for {rule.Scope}"
+            : "";
+
+    private List<string> SheetMissing(ImportTemplateSheetEditDto s) =>
+        STTproject.Features.Admin.ImportTemplate.Validators.ImportTemplateValidator.MissingRequiredGroups(s, Model)
+            .Concat(STTproject.Features.Admin.ImportTemplate.Validators.ImportTemplateValidator.CompanyItemFieldErrors(s, Model))
+            .ToList();
 
     private int ReadSheetCount => Model.Sheets.Count(x => x.SheetMatchMode != SheetMatchModes.Ignore);
 

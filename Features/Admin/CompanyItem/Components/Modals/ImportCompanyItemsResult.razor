@@ -955,8 +955,9 @@
         else if (!Show) { wasShown = false; }
     }
 
-    // Must stay identical to GroupKey in ImportCompanyItems.razor (row number of the group's first row).
-    private static string GroupKey(PreparedCompanyItemGroup g) => (g.Rows.FirstOrDefault()?.RowNumber ?? 0).ToString();
+    // Must stay identical to GroupKey in ImportCompanyItems.razor (sheet and row of the group's first row).
+    private static string GroupKey(PreparedCompanyItemGroup g) =>
+        g.Rows.FirstOrDefault() is { } r ? $"{r.SheetName}:{r.RowNumber}" : "0";
 
     // Everything a user might type into the search box.
     private static string BuildSearchBlob(PreparedCompanyItemGroup g)
@@ -1224,12 +1225,12 @@ selectedErrorFilter)).ToList()
     private static HashSet<string> BadColumns(string type) => type switch
     {
         "Effectivity Date" or "New Item Needs A Current Price" => new() { "EffectivityDate" },
-        "Invalid Price" or "Price Required" or "Price And List Price Both Given" or "KCPI Price Configuration"
+        "Invalid Price" or "Price Required" or "Stock Price And National Price Both Given" or "KCPI Price Configuration"
             or "Conflicting Prices In File" or "Conflicts With Price History" => new(PriceKeys),
         "Principal Mismatch" => new() { "Principal" },
-        "CompanyItem Code Required" => new() { "CompanyItem Code" },
-        "Cannot Create Item (Missing Details)" => new() { "CompanyItem Name", "Stock UOM", "Principal" },
-        "New Item Has Inconsistent Rows" => new() { "Stock UOM", "Principal" },
+        "CompanyItem Code Required" => new() { "CompanyItemCode" },
+        "Cannot Create Item (Missing Details)" => new() { "CompanyItemName", "StockUom", "Principal" },
+        "New Item Has Inconsistent Rows" => new() { "StockUom", "Principal" },
         _ => new()
     };
 
@@ -1244,7 +1245,7 @@ selectedErrorFilter)).ToList()
         var wanted = new HashSet<string>(PriceKeys) { "EffectivityDate" };
         wanted.UnionWith(bad);
         var columns = (ImportResult?.OriginalHeaders ?? new List<string>())
-            .Select(h => (Header: h, Key: ImportCompanyItemsService.CanonicalHeader(h)))
+            .Select(h => (Header: h, Key: ImportResult!.HeaderFields.TryGetValue(h, out var k) ? k : null))
             .Where(c => c.Key is not null && wanted.Contains(c.Key))
             .ToList();
 
@@ -1271,7 +1272,7 @@ selectedErrorFilter)).ToList()
                     {
                         <tr>
                             <td class="mono fl-row">@r.RowNumber</td>
-                            <td class="mono"><span class="@(bad.Contains("CompanyItem Code") ? "fl-bad" : "")">@(string.IsNullOrWhiteSpace(r.CompanyItemCode) ? "—" : r.CompanyItemCode)</span></td>
+                            <td class="mono"><span class="@(bad.Contains("CompanyItemCode") ? "fl-bad" : "")">@(string.IsNullOrWhiteSpace(r.CompanyItemCode) ? "—" : r.CompanyItemCode)</span></td>
                             @foreach (var c in columns)
                             {
                                 var value = Raw(r, c.Header);
@@ -1467,9 +1468,8 @@ selectedErrorFilter)).ToList()
         if (msg.Contains("effectivity date")) return "Effectivity Date";
         if (msg.Contains("belongs to principal") || msg.Contains("already belongs to principal")) return "Principal Mismatch";
         if (msg.Contains("a price is required")) return "Price Required";
+        if (msg.Contains("not both")) return "Stock Price And National Price Both Given";
         if (msg.Contains("kcpi")) return "KCPI Price Configuration";
-        if (msg.Contains("not both")) return "Price And List Price Both Given";
-        if (msg.Contains("sheet 1 price is only supported")) return "Sheet 1 Price Not Supported";
         if (msg.Contains("code") && msg.Contains("required")) return "CompanyItem Code Required";
         if (msg.Contains("price") && msg.Contains("valid")) return "Invalid Price";
         if (msg.Contains("save failed")) return "Save Failed";

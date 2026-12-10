@@ -158,6 +158,27 @@ public sealed class ImportTemplateService : IImportTemplateService
         if (userId <= 0)
             return ImportTemplateSaveResult.Fail("Unable to identify the current user. Please sign in again.");
 
+        return await SaveCoreAsync(dto, userId, ct);
+    }
+
+    // Saves a built-in template only when the import type has no template at all (active or not).
+    public async Task<bool> SeedIfNoneAsync(ImportTemplateEditDto dto, CancellationToken ct = default)
+    {
+        await using (var ctx = await _factory.CreateDbContextAsync(ct))
+        {
+            if (await ctx.ImportTemplates.AnyAsync(t => t.ImportType == dto.ImportType, ct))
+                return false;
+        }
+
+        var result = await SaveCoreAsync(dto, null, ct);
+        if (!result.Success)
+            throw new InvalidOperationException(
+                $"The built-in {dto.ImportType} template could not be saved: {string.Join(" ", result.Errors)}");
+        return true;
+    }
+
+    private async Task<ImportTemplateSaveResult> SaveCoreAsync(ImportTemplateEditDto dto, int? userId, CancellationToken ct)
+    {
         NormalizeDto(dto);
 
         var errors = ImportTemplateValidator.Validate(dto);
@@ -684,10 +705,16 @@ public sealed class ImportTemplateService : IImportTemplateService
         return result;
     }
 
-    public async Task<ImportTemplateEditDto?> ResolveForImportAsync(string importType, int? subDistributorId, CancellationToken ct = default)
+    // A subd- or principal-specific template wins over the global one; two at the winning level is an error.
+    public async Task<ImportTemplateEditDto?> ResolveForImportAsync(
+        string importType, int? subDistributorId, string? principal = null, CancellationToken ct = default)
     {
-        var candidates = await GetCandidatesForImportAsync(importType, subDistributorId, null, ct);
+        var candidates = await GetCandidatesForImportAsync(importType, subDistributorId, principal, ct);
+        return PickForImport(importType, candidates);
+    }
 
+    public static ImportTemplateEditDto? PickForImport(string importType, IReadOnlyList<ImportTemplateEditDto> candidates)
+    {
         var scoped = candidates.Where(c => !c.IsGlobalDefault).ToList();
         var globals = candidates.Where(c => c.IsGlobalDefault).ToList();
 

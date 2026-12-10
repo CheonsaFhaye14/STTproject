@@ -46,10 +46,10 @@ public sealed class LogicalRow
 // The logical rows of a workbook, in a fixed order: sheets in workbook order, rows ascending.
 public sealed class WorkbookRows
 {
-    public WorkbookRows(IReadOnlyList<ResolvedWorksheet> sheets, int maxRows)
+    public WorkbookRows(IReadOnlyList<ResolvedWorksheet> sheets, int maxRows, string importType = "SalesInvoice")
     {
         Sheets = sheets;
-        LineSheets = sheets.Where(WorkbookReader.IsLineBearing).ToList();
+        LineSheets = sheets.Where(s => WorkbookReader.IsLineBearing(s, importType)).ToList();
         MaxRows = maxRows;
     }
 
@@ -115,13 +115,18 @@ public sealed class WorkbookReadPlan
 public static class WorkbookReader
 {
     // Fields that only a line row can supply.
-    public static readonly IReadOnlySet<string> LineFields = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-    {
-        "SkuCode", "ItemName", "Quantity", "CaseQuantity", "DozenQuantity", "PieceQuantity", "InBoxQuantity"
-    };
+    public static readonly IReadOnlySet<string> LineFields = ImportFieldRegistry.Get("SalesInvoice")!.LineFields!;
 
-    public static bool IsLineBearing(ResolvedWorksheet sheet) =>
-        sheet.Columns is not null && sheet.Columns.Headers.Keys.Any(LineFields.Contains);
+    public static bool IsLineBearing(ResolvedWorksheet sheet) => IsLineBearing(sheet, "SalesInvoice");
+
+    public static bool IsLineBearing(ResolvedWorksheet sheet, string importType)
+    {
+        if (sheet.Columns is null) return false;
+        var lineFields = ImportFieldRegistry.Get(importType)?.LineFields;
+        return lineFields is null
+            ? sheet.Columns.Headers.Count > 0
+            : sheet.Columns.Headers.Keys.Any(lineFields.Contains);
+    }
 
     public const string NoReadableSheetMessage = "None of the template's sheets could be read from this file.";
 
@@ -186,7 +191,7 @@ public static class WorkbookReader
         }
         if (plan.Errors.Count > 0) return plan;
 
-        plan.Rows = new WorkbookRows(readable, maxRows);
+        plan.Rows = new WorkbookRows(readable, maxRows, importType);
         return plan;
     }
 

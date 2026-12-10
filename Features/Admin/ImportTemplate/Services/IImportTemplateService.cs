@@ -12,6 +12,8 @@ namespace STTproject.Features.Admin.ImportTemplate.Services
         Task<List<string>> GetPrincipalsAsync(CancellationToken ct = default);
         Task<IReadOnlyList<ImportTemplateEditDto>> GetCandidatesForImportAsync(
             string importType, int? subDistributorId, string? principal, CancellationToken ct = default);
-        Task<ImportTemplateEditDto?> ResolveForImportAsync(string importType, int? subDistributorId, CancellationToken ct = default);
+        Task<ImportTemplateEditDto?> ResolveForImportAsync(
+            string importType, int? subDistributorId, string? principal = null, CancellationToken ct = default);
+        Task<bool> SeedIfNoneAsync(ImportTemplateEditDto dto, CancellationToken ct = default);
     }
 }

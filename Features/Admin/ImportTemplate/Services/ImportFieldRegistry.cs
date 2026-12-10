@@ -12,7 +12,9 @@ public sealed record ImportTypeDefinition(
     ImportScope Scope,
     IReadOnlyList<ImportField> Fields,
     IReadOnlyList<string[]> RequiredGroups,
-    IReadOnlyList<ImportDependency>? Dependencies = null);
+    IReadOnlyList<ImportDependency>? Dependencies = null,
+    // Fields that mark a sheet as carrying rows; null = every read sheet does.
+    IReadOnlySet<string>? LineFields = null);
 public static class ImportFieldRegistry
 {
     private const ImportFieldType T = ImportFieldType.Text;
@@ -60,6 +62,10 @@ public static class ImportFieldRegistry
             new[]
             {
                 new ImportDependency(new[] { "Quantity" }, new[] { "UnitOfMeasure" })
+            },
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "SkuCode", "ItemName", "Quantity", "CaseQuantity", "DozenQuantity", "PieceQuantity", "InBoxQuantity"
             }),
 
         new ImportTypeDefinition("Customer", "Customer", ImportScope.Subd,
@@ -85,12 +91,21 @@ public static class ImportFieldRegistry
             new ImportField[]
             {
                 new("CompanyItemCode", "Company Item Code", T),
-                new("CompanyItemName", "Company Item Name", T),
-                new("PPG",        "PPG",          T),
-                new("Principal",       "Principal",         T, "Required only when no principal is picked on the import screen."),
-                new("Price",           "Stock Price",       D),
+                new("CompanyItemName", "Company Item Name", T, "Needed when the item is new."),
+                new("StockUom",        "Stock UOM",         T, "Needed when the item is new."),
+                new("PPG",             "PPG",               T),
+                new("Category",        "Category",          T),
+                new("Principal",       "Principal",         T, "Used only when no principal is picked on the import screen."),
+                new("Price",           "Stock Price",       D, "Price for non-KCPI principals."),
+                new("RegionalPrice",   "Regional Price",    D, "KCPI regional price (often the \"Sheet 1 Price\" column)."),
+                new("NationalPrice",   "National Price",    D, "KCPI national price (often the \"List Price\" column), or the price for other principals."),
+                new("EffectivityDate", "Effectivity Date",  Dt, "Optional. Blank means effective today."),
             },
-            new[] { new[] { "CompanyItemCode" }, new[] { "CompanyItemName" } }),
+            new[]
+            {
+                new[] { "CompanyItemCode" },
+                new[] { "Price", "RegionalPrice", "NationalPrice" },
+            }),
 
         new ImportTypeDefinition("MapItem", "Map Item", ImportScope.Subd,
             new ImportField[]

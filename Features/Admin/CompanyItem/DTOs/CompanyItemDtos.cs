@@ -114,6 +114,9 @@ namespace STTproject.Features.Admin.CompanyItem.DTOs
     {
         public string? Principal { get; set; }
         public List<string> OriginalHeaders { get; set; } = new();
+
+        // File header -> the template field it feeds (e.g. "National Price" -> "NationalPrice").
+        public Dictionary<string, string> HeaderFields { get; } = new(StringComparer.OrdinalIgnoreCase);
         public List<CompanyItemImportRowResult> Rows { get; } = new();
         public List<PreparedCompanyItemGroup> PreparedGroups { get; } = new();
         public List<CompanyItemImportIssue> Issues { get; } = new();
@@ -130,6 +133,7 @@ namespace STTproject.Features.Admin.CompanyItem.DTOs
     public sealed class CompanyItemImportRowResult
     {
         public int RowNumber { get; set; }
+        public string SheetName { get; set; } = string.Empty;
         public string CompanyItemCode { get; set; } = string.Empty;
         public string CompanyItemName { get; set; } = string.Empty;
         public string? Principal { get; set; }

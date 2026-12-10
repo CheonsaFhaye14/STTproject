@@ -45,18 +45,68 @@ public static class ImportTemplateValidator
         var read = dto.Sheets.Where(s => s.SheetMatchMode != SheetMatchModes.Ignore).ToList();
         var several = read.Count > 1;
         var errors = new List<string>();
+        var companyItemScope = CompanyItemTemplateRule(dto)?.Scope;
 
         foreach (var s in read)
         {
             var who = string.IsNullOrWhiteSpace(s.SheetLabel) ? "A sheet" : $"Sheet \"{s.SheetLabel}\"";
-            foreach (var m in MissingRequiredGroups(s, dto.ImportType))
+            foreach (var m in MissingRequiredGroups(s, dto))
                 errors.Add(several ? $"{who}: {m}" : m);
+            foreach (var m in CompanyItemFieldErrors(s, dto))
+                errors.Add($"{(several ? who + ": " : "")}{m.TrimEnd('.')} for {companyItemScope}.");
         }
 
         if (several && errors.Count > 0)
             errors.Add("Each sheet is read on its own, so every sheet that isn't ignored must map all required fields. " +
                        "Combining fields across sheets isn't supported yet. Set a sheet to Ignore if it shouldn't be read.");
         return errors;
+    }
+
+    // Required groups for the template editor. Company Item prices are left to CompanyItemFieldErrors,
+    // whose scope-specific rule replaces the file-level "one of the prices" group.
+    public static List<string> MissingRequiredGroups(ImportTemplateSheetEditDto sheet, ImportTemplateEditDto dto)
+    {
+        if (sheet.SheetMatchMode == SheetMatchModes.Ignore) return new();
+
+        var mapped = sheet.Columns
+            .Where(c => !string.IsNullOrWhiteSpace(c.FieldKey))
+            .Select(c => c.FieldKey!);
+        if (CompanyItemTemplateRule(dto) is not null) mapped = mapped.Concat(CompanyItemPriceFields);
+
+        return ImportFieldRegistry.MissingRequired(dto.ImportType, mapped);
+    }
+
+    private static readonly string[] CompanyItemPriceFields = { "Price", "RegionalPrice", "NationalPrice" };
+
+    // What a Company Item template must map, by who it applies to; null for other import types.
+    // Name and Stock UOM are needed to create new items; a global template also needs the Principal
+    // column, since a principal-specific template already knows its principal.
+    public static (string[] Needed, string Scope)? CompanyItemTemplateRule(ImportTemplateEditDto dto)
+    {
+        if (dto.ImportType != "CompanyItem") return null;
+
+        string[] details = { "CompanyItemName", "StockUom" };
+        if (string.IsNullOrWhiteSpace(dto.Principal))
+            return (details.Append("Principal").Concat(CompanyItemPriceFields).ToArray(), "the global template");
+        if (string.Equals(dto.Principal.Trim(), "KCPI", StringComparison.OrdinalIgnoreCase))
+            return (details.Concat(new[] { "RegionalPrice", "NationalPrice" }).ToArray(), "the KCPI template");
+        return (details.Append("Price").ToArray(), $"the {dto.Principal.Trim()} template");
+    }
+
+    // Template-save rule only: a single file still needs just the code and one price column.
+    public static List<string> CompanyItemFieldErrors(ImportTemplateSheetEditDto sheet, ImportTemplateEditDto dto)
+    {
+        if (CompanyItemTemplateRule(dto) is not { } rule || sheet.SheetMatchMode == SheetMatchModes.Ignore) return new();
+
+        var mapped = sheet.Columns
+            .Where(c => !string.IsNullOrWhiteSpace(c.FieldKey))
+            .Select(c => c.FieldKey!)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        return rule.Needed
+            .Where(k => !mapped.Contains(k))
+            .Select(k => $"{ImportFieldRegistry.GetField("CompanyItem", k)!.Display} is required.")
+            .ToList();
     }
 
     public static List<string> ValidateStructure(ImportTemplateEditDto dto)
